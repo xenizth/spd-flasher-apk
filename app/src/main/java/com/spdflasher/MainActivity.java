@@ -112,6 +112,11 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
+            UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction()) && d != null && !busy) {
+                UsbManager um = (UsbManager) getSystemService(Context.USB_SERVICE);
+                SpdRunner.requestPermissionEarly(MainActivity.this, um, d);
+            }
             main.post(() -> { if (currentTab == TAB_DEVICE) renderDevice(); });
         }
     };
@@ -1473,9 +1478,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                         actions.add(img.getAbsolutePath());
                     }
                 }
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
+                // RuntimeException covers malformed package headers; without this the status line stays stuck.
                 deleteRecursive(outDir);
-                final String m = "Extraction failed: " + e.getMessage();
+                final String m = "Extraction failed: " + e;
                 main.post(() -> { status(""); toast(m); });
                 return;
             }
@@ -1548,12 +1554,21 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         setBusy(true);
         selectTab(TAB_CONSOLE);
         new Thread(() -> {
-            int rc = runner.run(workDir, args, wait);
-            main.post(() -> {
-                setBusy(false);
-                renderFiles();
-                if (done != null) done.go(rc == 0);
-            });
+            int rc = -1;
+            try {
+                rc = runner.run(workDir, args, wait);
+            } catch (Throwable t) {
+                // Any unexpected failure must still release the busy state, or the app stays locked.
+                logCrash("spd-session", t);
+                log("Session error: " + t + "\n");
+            } finally {
+                final int result = rc;
+                main.post(() -> {
+                    setBusy(false);
+                    renderFiles();
+                    if (done != null) done.go(result == 0);
+                });
+            }
         }, "spd-session").start();
     }
 
@@ -2465,7 +2480,6 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         statusLine.setText(busy && statusText.isEmpty() ? "Session running..." : statusText);
     }
 
-    /** UI thread only. Handles '\r' progress lines by overwriting the current line. */
     /** Colours console lines: errors red, warnings/reconnects amber, success green, commands blue. */
     private CharSequence colorize(CharSequence text) {
         if (text.length() > 60_000) return text;

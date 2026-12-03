@@ -87,12 +87,13 @@ final class SpdRunner {
     static boolean checkRoot() {
         try {
             Process p = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
+            // Wait with the timeout first: reading before waiting would block forever on a hung su prompt.
+            if (!p.waitFor(20, TimeUnit.SECONDS)) { p.destroy(); return false; }
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String l;
                 while ((l = br.readLine()) != null) sb.append(l).append('\n');
             }
-            if (!p.waitFor(20, TimeUnit.SECONDS)) { p.destroy(); return false; }
             return sb.toString().contains("uid=0");
         } catch (IOException e) {
             return false;
@@ -166,7 +167,7 @@ final class SpdRunner {
         while (!cancelled && System.currentTimeMillis() < deadline) {
             device = findDevice();
             if (device != null) break;
-            Thread.sleep(250);
+            Thread.sleep(100);
         }
         if (cancelled) {
             ui.log("Cancelled.\n");
@@ -396,6 +397,23 @@ final class SpdRunner {
                 try { c.close(); } catch (RuntimeException ignored) { }
             }
             connections.clear();
+        }
+    }
+
+    /**
+     * Asks Android for USB permission as soon as the download-mode phone is plugged in, so the
+     * dialog is already up (or already answered) when an operation starts. Result is picked up by
+     * ensurePermission() as usual, because it checks usb.hasPermission() first.
+     */
+    static void requestPermissionEarly(Context ctx, UsbManager usb, UsbDevice d) {
+        if (usb == null || !isDownloadMode(d)) return;
+        try {
+            if (usb.hasPermission(d)) return;
+            int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+            Intent intent = new Intent(ACTION_PERMISSION).setPackage(ctx.getPackageName());
+            usb.requestPermission(d, PendingIntent.getBroadcast(ctx, 0, intent, flags));
+        } catch (RuntimeException ignored) {
+            // The phone can drop off between the attach event and this call; the operation path asks again.
         }
     }
 
