@@ -1,6 +1,6 @@
 package com.spdflasher;
 
-import android.app.AlertDialog;
+import androidx.appcompat.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -356,7 +356,7 @@ final class Ui {
     /** Puts an existing EditText into a Material 3 outlined text field. A null hint keeps the EditText's own. */
     static TextInputLayout wrapEdit(EditText e, CharSequence hint) {
         TextInputLayout til = new TextInputLayout(e.getContext());
-        til.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINED);
+        til.setBoxBackgroundMode(2); // BOX_BACKGROUND_OUTLINED
         float r = dp(e.getContext(), 18);
         til.setBoxCornerRadii(r, r, r, r);
         til.setBoxStrokeColor(ACCENT);
