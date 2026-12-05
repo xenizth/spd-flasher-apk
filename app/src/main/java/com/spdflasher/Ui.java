@@ -1,34 +1,43 @@
 package com.spdflasher;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import com.google.android.material.button.MaterialButton;
-
-import android.widget.HorizontalScrollView;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Small view factory so the screens read like a Material 3 dark theme without extra libraries. */
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+
+/**
+ * View factory for the Material 3 screens. Cards, chips, text fields, switches, checkboxes,
+ * buttons and dialogs are real Material components, painted with this app's palette.
+ */
 final class Ui {
     private Ui() {}
 
-    // Material 3 dark colour roles: surface / container / primary, kept theme-dependent.
-    // BG       surface
-    // BG_MID   surfaceContainerLow
-    // CARD     surfaceContainerHigh
-    // CARD_DARK surfaceContainerLowest (inputs, rows, panels)
-    // CHIP_TOP secondaryContainer (selected chips, active pills)
-    // CHIP_BOT secondaryContainer low tone (kept for compat; equals CHIP_TOP)
-    // Every colour is now mode-aware: applyTheme(i, dark) fills them for light or dark (system night mode).
+    // Colour roles (see applyTheme). Dark keeps the original palettes; light uses M3-style light surfaces.
     static int BG = 0xFF0B141A;
     static int CARD = 0xFF101E26;
     static int CARD_DARK = 0xFF0C171E;
@@ -63,11 +72,7 @@ final class Ui {
             {0xFF9FD2F0, 0xFF8CB8E8, 0xFF0C1218, 0xFF0F161E, 0xFF15293B, 0xFF1C3B52, 0xFF162E42, 0xFF14202B, 0xFF0E1820, 0xFF0D344D},
     };
 
-    /**
-     * Switches every colour for the accent theme {@code i} and the light/dark mode.
-     * Dark keeps the original palettes; light uses Material 3 style light surfaces with a darker
-     * accent so text and buttons stay readable on white. Call before the views are built.
-     */
+    /** Switches every colour for accent theme {@code i} and light/dark mode. Call before the views are built. */
     static void applyTheme(int i, boolean dark) {
         DARK = dark;
         int[] t = THEMES[Math.max(0, Math.min(THEMES.length - 1, i))];
@@ -103,20 +108,8 @@ final class Ui {
         return g;
     }
 
-    /** Flat tonal surface (no gradient), single color inside a large-radius container. */
     static Drawable panel(Context c, int color, float radiusDp) {
         return round(c, color, radiusDp);
-    }
-
-    static GradientDrawable outline(Context c, int fill, int stroke, float radiusDp) {
-        GradientDrawable g = round(c, fill, radiusDp);
-        g.setStroke(dp(c, 1), stroke);
-        return g;
-    }
-
-    /** Wraps a background so taps show a ripple. */
-    static Drawable ripple(Drawable bg) {
-        return new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), bg, null);
     }
 
     static LinearLayout.LayoutParams lp(Context c, int w, int h, float l, float t, float r, float b) {
@@ -131,6 +124,10 @@ final class Ui {
 
     static LinearLayout.LayoutParams fullLp(Context c, float t, float b) {
         return lp(c, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, t, 0, b);
+    }
+
+    static LinearLayout.LayoutParams matchWrapLp() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     static TextView text(Context c, CharSequence s, float sp, int color, boolean bold) {
@@ -155,25 +152,250 @@ final class Ui {
         return l;
     }
 
-    /** Card container: flat surface on surfaceContainerHigh, with a faint top-lit edge for depth (no gradient fill). */
-    static LinearLayout card(Context c, int color) {
-        LinearLayout l = vbox(c);
-        l.setBackground(outline(c, color, DARK ? mix(color, 0xFFFFFFFF, 0.07f) : mix(color, 0xFF000000, 0.05f), 28));
-        int p = dp(c, 14);
-        l.setPadding(p, p, p, p);
-        return l;
+    /** Colour that depends on the checked state (checked first, then the other colour). */
+    static ColorStateList stateList(int whenChecked, int otherwise) {
+        return new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{whenChecked, otherwise});
     }
 
-    /** Rounded square holding one glyph, used as the icon of tiles and cards. */
-    static TextView iconBox(Context c, String glyph, int bg, int fg, int sizeDp) {
-        TextView t = new TextView(c);
-        t.setText(glyph);
-        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, sizeDp * 0.42f);
-        t.setTextColor(fg);
-        t.setGravity(Gravity.CENTER);
-        t.setBackground(round(c, bg, sizeDp * 0.32f));
-        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
-        return t;
+    /**
+     * Material 3 card: a MaterialCardView (rounded container, hairline outline, ripple).
+     * Children go into {@link #body}, a vertical box with the card padding.
+     */
+    static final class Card extends MaterialCardView {
+        final LinearLayout body;
+
+        Card(Context c, int color, float radiusDp, float padDp) {
+            super(c);
+            body = vbox(c);
+            int p = dp(c, padDp);
+            body.setPadding(p, p, p, p);
+            super.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            setCardElevation(0f);
+            setRadius(dp(c, radiusDp));
+            setCardBackgroundColor(color);
+            setStrokeWidth(dp(c, 1));
+            setStrokeColor(DARK ? mix(color, 0xFFFFFFFF, 0.07f) : mix(color, 0xFF000000, 0.05f));
+            setRippleColor(ColorStateList.valueOf(alpha(TEXT, 0.10f)));
+        }
+
+        private void add(View child, int index) {
+            ViewGroup.LayoutParams p = child.getLayoutParams();
+            body.addView(child, index, p != null ? p : matchWrapLp());
+        }
+
+        @Override public void addView(View child) { add(child, -1); }
+
+        @Override public void addView(View child, int index) { add(child, index); }
+
+        @Override public void addView(View child, ViewGroup.LayoutParams params) {
+            if (child == body) super.addView(child, params);
+            else body.addView(child, params);
+        }
+
+        @Override public void addView(View child, int index, ViewGroup.LayoutParams params) {
+            if (child == body) super.addView(child, index, params);
+            else body.addView(child, index, params);
+        }
+    }
+
+    static Card card(Context c, int color) {
+        return new Card(c, color, 28, 14);
+    }
+
+    static Card card(Context c, int color, float radiusDp, float padDp) {
+        return new Card(c, color, radiusDp, padDp);
+    }
+
+    /** Material 3 dialog builder. Its dialogs are painted with this app's palette once shown. */
+    static final class Dialog extends MaterialAlertDialogBuilder {
+        Dialog(Context c) {
+            super(c);
+        }
+
+        @Override
+        public AlertDialog show() {
+            AlertDialog d = super.show();
+            styleDialog(d);
+            return d;
+        }
+    }
+
+    static Dialog dialog(Context c) {
+        return new Dialog(c);
+    }
+
+    /** Window surface and button colours of an already-created dialog. Call after show(). */
+    static void styleDialog(AlertDialog d) {
+        if (d == null) return;
+        if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(round(d.getContext(), CARD, 28));
+        android.widget.Button pos = d.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (pos != null) pos.setTextColor(ACCENT);
+        android.widget.Button neg = d.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (neg != null) neg.setTextColor(MUTED);
+    }
+
+    /** Material 3 filter chip. {@code icon} is a glyph from {@link Icons}, or 0 for none. */
+    static Chip chip(Context c, CharSequence label, int icon, boolean selected, View.OnClickListener l) {
+        Chip ch = new Chip(c);
+        ch.setText(label);
+        ch.setCheckable(true);
+        ch.setChecked(selected);
+        ch.setCheckedIconVisible(false);
+        ch.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        ch.setTextColor(stateList(TEXT, MUTED));
+        ch.setChipBackgroundColor(stateList(CHIP_TOP, Color.TRANSPARENT));
+        ch.setChipStrokeColor(stateList(CHIP_TOP, OUTLINE));
+        ch.setChipStrokeWidth(dp(c, 1));
+        ch.setRippleColor(ColorStateList.valueOf(alpha(TEXT, 0.10f)));
+        if (icon != 0) {
+            ch.setChipIcon(new Icons(icon, selected ? TEXT : MUTED));
+            ch.setChipIconVisible(true);
+        }
+        ch.setOnClickListener(l);
+        return ch;
+    }
+
+    static Chip chip(Context c, CharSequence label, boolean selected, View.OnClickListener l) {
+        return chip(c, label, 0, selected, l);
+    }
+
+    /** Wrapping row of single-select chips. */
+    static ChipGroup chipGroup(Context c) {
+        ChipGroup g = new ChipGroup(c);
+        g.setSingleSelection(true);
+        g.setChipSpacing(dp(c, 8));
+        return g;
+    }
+
+    /** Material 3 button: pill shape, filled with {@code fill} or outlined when {@code outlined}. */
+    static MaterialButton button(Context c, String label, int fill, int fg, boolean outlined, boolean compact,
+                                 View.OnClickListener l) {
+        MaterialButton b = new MaterialButton(c);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 14 : 15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(fg);
+        if (outlined) {
+            b.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            b.setStrokeColor(ColorStateList.valueOf(OUTLINE));
+            b.setStrokeWidth(dp(c, 1));
+        } else {
+            b.setBackgroundTintList(ColorStateList.valueOf(fill));
+        }
+        b.setRippleColor(ColorStateList.valueOf(alpha(fg, 0.12f)));
+        b.setCornerRadius(dp(c, 100));
+        b.setInsetTop(0);
+        b.setInsetBottom(0);
+        b.setMinHeight(dp(c, compact ? 36 : 48));
+        int ph = dp(c, compact ? 16 : 24), pv = dp(c, compact ? 6 : 12);
+        b.setPadding(ph, pv, ph, pv);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** M3 filled button (primary). */
+    static TextView primaryButton(Context c, String label, View.OnClickListener l) {
+        return button(c, label, ACCENT, ON_ACCENT, false, false, l);
+    }
+
+    /** M3 outlined button. */
+    static TextView outlineButton(Context c, String label, View.OnClickListener l) {
+        return button(c, label, Color.TRANSPARENT, TEXT, true, false, l);
+    }
+
+    /** M3 filled tonal button (secondary). */
+    static TextView tonalButton(Context c, String label, View.OnClickListener l) {
+        return button(c, label, CHIP_SEL, TEXT, false, false, l);
+    }
+
+    /** Round icon-only button in the given colour. */
+    static View iconButton(Context c, int kind, int color, View.OnClickListener l) {
+        MaterialButton b = new MaterialButton(c);
+        b.setText("");
+        b.setIcon(new Icons(kind, color));
+        b.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        b.setIconPadding(0);
+        b.setIconSize(dp(c, 20));
+        b.setBackgroundTintList(ColorStateList.valueOf(CARD));
+        b.setCornerRadius(dp(c, 20));
+        b.setInsetTop(0);
+        b.setInsetBottom(0);
+        b.setMinHeight(dp(c, 40));
+        b.setMinimumWidth(dp(c, 40));
+        b.setPadding(0, 0, 0, 0);
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    /** One segment of a MaterialButtonToggleGroup (connection mode). */
+    static MaterialButton segment(Context c, String label, int id) {
+        MaterialButton b = new MaterialButton(c);
+        b.setId(id);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(stateList(TEXT, MUTED));
+        b.setBackgroundTintList(stateList(CHIP_TOP, Color.TRANSPARENT));
+        b.setStrokeColor(ColorStateList.valueOf(OUTLINE));
+        b.setStrokeWidth(dp(c, 1));
+        b.setRippleColor(ColorStateList.valueOf(alpha(TEXT, 0.10f)));
+        return b;
+    }
+
+    /** Material 3 outlined text field with a new text input inside. */
+    static TextInputLayout field(Context c, CharSequence hint, boolean mono) {
+        TextInputEditText e = new TextInputEditText(c);
+        e.setSingleLine(true);
+        if (mono) e.setTypeface(Typeface.MONOSPACE);
+        return wrapEdit(e, hint);
+    }
+
+    /** Puts an existing EditText into a Material 3 outlined text field. A null hint keeps the EditText's own. */
+    static TextInputLayout wrapEdit(EditText e, CharSequence hint) {
+        TextInputLayout til = new TextInputLayout(e.getContext());
+        til.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINED);
+        float r = dp(e.getContext(), 18);
+        til.setBoxCornerRadii(r, r, r, r);
+        til.setBoxStrokeColor(ACCENT);
+        til.setDefaultHintTextColor(ColorStateList.valueOf(MUTED));
+        til.setHint(hint != null ? hint : e.getHint());
+        e.setHint(null);
+        e.setTextColor(TEXT);
+        e.setTextSize(14);
+        til.addView(e);
+        return til;
+    }
+
+    /** Material 3 checkbox. */
+    static CheckBox checkBox(Context c, CharSequence text, boolean checked) {
+        MaterialCheckBox b = new MaterialCheckBox(c);
+        b.setText(text);
+        b.setTextColor(TEXT);
+        b.setTextSize(14);
+        b.setChecked(checked);
+        b.setButtonTintList(ColorStateList.valueOf(ACCENT));
+        return b;
+    }
+
+    /** Material 3 switch with its label. */
+    static CompoundButton switchRow(Context c, CharSequence text, boolean on) {
+        MaterialSwitch s = new MaterialSwitch(c);
+        s.setText(text);
+        s.setTextColor(TEXT);
+        s.setTextSize(14);
+        s.setChecked(on);
+        s.setTrackTintList(stateList(ACCENT, OUTLINE));
+        s.setThumbTintList(stateList(ON_ACCENT, MUTED));
+        return s;
+    }
+
+    static View divider(Context c) {
+        View v = new View(c);
+        v.setBackgroundColor(alpha(OUTLINE, 0.6f));
+        return v;
     }
 
     static TextView badge(Context c, String label, int fg, int bg) {
@@ -185,96 +407,17 @@ final class Ui {
         return t;
     }
 
-    static View chip(Context c, String label, boolean selected, View.OnClickListener l) {
-        TextView t = text(c, label, 13, selected ? TEXT : MUTED, selected);
-        t.setSingleLine(true);
-        t.setGravity(Gravity.CENTER);
-        if (selected) t.setBackground(ripple(round(c, CHIP_TOP, 22)));
-        else t.setBackground(ripple(outline(c, Color.TRANSPARENT, OUTLINE, 22)));
-        t.setPadding(dp(c, 13), dp(c, 8), dp(c, 13), dp(c, 8));
-        t.setClickable(true);
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    /** Chip with an optional leading vector icon (used by the file tabs). */
-    static LinearLayout chip(Context c, String label, int icon, boolean selected, View.OnClickListener l) {
-        LinearLayout w = hbox(c);
-        w.setBackground(selected ? ripple(round(c, CHIP_TOP, 22))
-                : ripple(outline(c, Color.TRANSPARENT, OUTLINE, 22)));
-        w.setPadding(dp(c, 14), dp(c, 10), dp(c, 14), dp(c, 10));
-        w.setClickable(true);
-        w.setOnClickListener(l);
-        if (icon != 0) w.addView(icon(c, icon, 14, selected ? TEXT : MUTED), wrapLp(c, 0, 0, 6, 0));
-        TextView t = text(c, label, 13, selected ? TEXT : MUTED, selected);
-        t.setSingleLine(true);
-        w.addView(t);
-        return w;
-    }
-
-    /** Horizontally scrolling row of chips. */
-    static HorizontalScrollView chipRow(Context c) {
-        HorizontalScrollView sv = new HorizontalScrollView(c);
-        sv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = hbox(c);
-        sv.addView(row);
-        return sv;
-    }
-
-    static void addChip(HorizontalScrollView row, View chip) {
-        ((LinearLayout) row.getChildAt(0)).addView(chip, wrapLp(row.getContext(), 0, 0, 8, 0));
-    }
-
-    /** Material 3 Expressive filled button: full pill, tonal accent, bold label. */
-    static TextView primaryButton(Context c, String label, View.OnClickListener l) {
-        MaterialButton b = new MaterialButton(c);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(ON_ACCENT);
-        b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
-        b.setRippleColor(ColorStateList.valueOf(alpha(ON_ACCENT, 0.12f)));
-        b.setCornerRadius(dp(c, 100));
-        b.setInsetTop(0);
-        b.setInsetBottom(0);
-        b.setMinHeight(dp(c, 48));
-        b.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 12));
-        b.setOnClickListener(l);
-        return b;
-    }
-
-    /** Material 3 Expressive outlined button: full pill with a 1dp outline. */
-    static TextView outlineButton(Context c, String label, View.OnClickListener l) {
-        MaterialButton b = new MaterialButton(c);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(TEXT);
-        b.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-        b.setStrokeColor(ColorStateList.valueOf(OUTLINE));
-        b.setStrokeWidth(dp(c, 1));
-        b.setRippleColor(ColorStateList.valueOf(alpha(TEXT, 0.10f)));
-        b.setCornerRadius(dp(c, 100));
-        b.setInsetTop(0);
-        b.setInsetBottom(0);
-        b.setMinHeight(dp(c, 48));
-        b.setPadding(dp(c, 24), dp(c, 12), dp(c, 24), dp(c, 12));
-        b.setOnClickListener(l);
-        return b;
-    }
-
-    /** Colored strip with a leading vector icon. */
-    static LinearLayout banner(Context c, int kind, CharSequence msg, int bg, int fg) {
+    /** Inline banner: a tonal card with a leading icon. */
+    static View banner(Context c, int kind, CharSequence msg, int bg, int fg) {
+        Card card = new Card(c, bg, 16, 13);
+        card.setStrokeWidth(0);
         LinearLayout l = hbox(c);
-        l.setBackground(round(c, bg, 14));
-        l.setPadding(dp(c, 13), dp(c, 10), dp(c, 13), dp(c, 10));
         if (kind != 0) l.addView(icon(c, kind, 17, fg), wrapLp(c, 0, 0, 11, 0));
         TextView m = text(c, msg, 13, fg, false);
         m.setLineSpacing(0, 1.2f);
         l.addView(m, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        return l;
+        card.addView(l);
+        return card;
     }
 
     static TextView mono(Context c, CharSequence s, float sp, int color) {
@@ -342,28 +485,40 @@ final class Ui {
         return avail >= 620 ? 4 : avail >= 460 ? 3 : 2;
     }
 
-    /** Tile / card background: flat container lightly tinted with the accent tile color. */
-    static Drawable tinted(Context c, int accent, float radiusDp) {
-        return round(c, mix(CARD, accent, 0.18f), radiusDp);
+    /** Tile / card background: flat container lightly tinted with the accent tile colour. */
+    static int tinted(int accent) {
+        return mix(CARD, accent, 0.18f);
     }
 
-    /** A tinted flat vector icon from {@link Icons} in its own view. */
-    static android.view.View iconBox(Context c, int kind, int bg, int fg, int sizeDp) {
-        android.widget.FrameLayout box = new android.widget.FrameLayout(c);
+    /** Rounded square holding one glyph, used as the icon of tiles and cards. */
+    static TextView iconBox(Context c, String glyph, int bg, int fg, int sizeDp) {
+        TextView t = new TextView(c);
+        t.setText(glyph);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp * 0.42f);
+        t.setTextColor(fg);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(round(c, bg, sizeDp * 0.32f));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return t;
+    }
+
+    /** A tinted vector icon from {@link Icons} inside a rounded square. */
+    static View iconBox(Context c, int kind, int bg, int fg, int sizeDp) {
+        FrameLayout box = new FrameLayout(c);
         box.setBackground(round(c, bg, sizeDp * 0.32f));
         box.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
-        box.addView(icon(c, kind, sizeDp * 0.52f, fg), new android.widget.FrameLayout.LayoutParams(
+        box.addView(icon(c, kind, sizeDp * 0.52f, fg), new FrameLayout.LayoutParams(
                 dp(c, sizeDp), dp(c, sizeDp), Gravity.CENTER));
         return box;
     }
 
     /** Standalone tinted icon view; icons are pre-scaled, so the view must not scale them. */
-    static android.widget.ImageView icon(Context c, int kind, float sizeDp, int color) {
+    static ImageView icon(Context c, int kind, float sizeDp, int color) {
         int px = dp(c, sizeDp);
-        android.widget.ImageView v = new android.widget.ImageView(c);
+        ImageView v = new ImageView(c);
         Icons d = new Icons(kind, color);
         d.setBounds(0, 0, px, px);
-        v.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        v.setScaleType(ImageView.ScaleType.CENTER);
         v.setImageDrawable(d);
         return v;
     }

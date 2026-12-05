@@ -43,10 +43,10 @@ android {
         }
     }
 
-    // The built file is "SPD Tool.apk" instead of app-debug.apk
+    // The built file is "Unisoc Tool.apk" instead of app-debug.apk
     applicationVariants.all { variant ->
         variant.outputs.all {
-            outputFileName = 'SPD Tool.apk'
+            outputFileName = 'Unisoc Tool.apk'
         }
     }
 

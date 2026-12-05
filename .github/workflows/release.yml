@@ -45,15 +45,15 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
             ./gradlew --no-daemon assembleRelease
-            cp "app/build/outputs/apk/release/SPD Tool.apk" "SPD-Tool-${TAG}.apk"
+            cp "app/build/outputs/apk/release/Unisoc Tool.apk" "Unisoc-Tool-${TAG}.apk"
           else
             echo "No keystore secrets found - building the debug-signed APK instead"
             ./gradlew --no-daemon assembleDebug
-            cp "app/build/outputs/apk/debug/SPD Tool.apk" "SPD-Tool-${TAG}.apk"
+            cp "app/build/outputs/apk/debug/Unisoc Tool.apk" "Unisoc-Tool-${TAG}.apk"
           fi
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: SPD-Tool-${{ github.event.inputs.tag || github.ref_name }}.apk
+          files: Unisoc-Tool-${{ github.event.inputs.tag || github.ref_name }}.apk

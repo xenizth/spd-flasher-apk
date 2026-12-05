@@ -1,4 +1,4 @@
-# SPD Tool — by Xenizth
+# Unisoc Tool — by Kryvexx
 
 Android app around spd_dump for Unisoc / Spreadtrum phones. Works with root (su) or without.
 
@@ -17,15 +17,15 @@ libusb 1.0.27, compiled into the app. Android's `UsbManager` opens the phone
 1. Create a new GitHub repository and push this folder to it (the
    `.github/workflows/build-apk.yml` file must be included).
 2. Open the repo's **Actions** tab -> **Build APK** -> wait for the green check.
-3. Open the run, download the artifact **SPD-Tool-apk**, unzip it and
-   install `SPD Tool.apk` (allow "install unknown apps").
+3. Open the run, download the artifact **Unisoc-Tool-apk**, unzip it and
+   install `Unisoc Tool.apk` (allow "install unknown apps").
 
 Two workflows are included (folder `.github/workflows/`, a hidden dot-folder):
 `build-apk.yml` builds on every push; `release.yml` publishes an APK to the
 Releases page when you push a tag such as `v1.0`.
 
 Or locally with Android SDK 34 + NDK 26.3.11579264 + CMake 3.22.1:
-`./gradlew assembleDebug` -> `app/build/outputs/apk/debug/SPD Tool.apk`.
+`./gradlew assembleDebug` -> `app/build/outputs/apk/debug/Unisoc Tool.apk`.
 
 ## Use
 
@@ -104,7 +104,7 @@ Spd_dump_termux repo.
   TomKing062/CVE-2022-38694_unlock_bootloader (the bundled `fdl2-cboot.bin` loader is
   from its release 1.72); see the upstream repos before distributing a built APK.
 - libusb 1.0.27 (LGPL-2.1).
-- App by Xenizth.
+- App by Kryvexx.
 
 ## Updating without a terminal
 - Upload a file named `update.zip` (the project zip) to the repo with GitHub's **Add file -> Upload files**.

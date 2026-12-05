@@ -31,14 +31,17 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.textfield.TextInputLayout;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -138,7 +141,6 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
 
     /** Builds the whole UI. Any exception here is caught by onCreate and shown on screen. */
     private void startUi() {
-        
         workDir = new File(getFilesDir(), "work");
         prefs = getSharedPreferences("spdflasher", MODE_PRIVATE);
         applyPalette();
@@ -158,7 +160,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         runner = new SpdRunner(this, this);
         runner.setSharedDir(backupDir);
         setContentView(buildRoot());
-        append("SPD Tool by Xenizth - wraps TomKing's spd_dump (libusb) for Unisoc/Spreadtrum phones.\n"
+        append("Unisoc Tool by Kryvexx - wraps TomKing's spd_dump (libusb) for Unisoc/Spreadtrum phones.\n"
                 + "Backups: " + backupDir.getAbsolutePath() + "\nLoaders: " + fdlRoot.getAbsolutePath() + "\nInput: " + inputDir.getAbsolutePath() + "\n\n");
         renderAll();
         selectTab(TAB_DEVICE);
@@ -177,7 +179,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             tv.setTextSize(12);
             tv.setPadding(40, 40, 40, 40);
             tv.setTextIsSelectable(true);
-            tv.setText("SPD Tool failed to start.\n\n" + android.util.Log.getStackTraceString(t)
+            tv.setText("Unisoc Tool failed to start.\n\n" + android.util.Log.getStackTraceString(t)
                     + "\n\nThe same text is saved to crash.txt in the backup folder.");
             ScrollView sv = new ScrollView(this);
             sv.addView(tv);
@@ -228,7 +230,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private void showRenderError(LinearLayout box, Throwable e) {
         if (box == null) return;
         box.removeAllViews();
-        LinearLayout c = Ui.card(this, Ui.RED_BG);
+        Ui.Card c = Ui.card(this, Ui.RED_BG);
         c.addView(Ui.text(this, "This screen hit a problem and couldn't load.", 15, Ui.RED_TEXT, true), Ui.fullLp(this, 0, 8));
         String msg = e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
         TextView detail = Ui.mono(this, msg, 12, Ui.RED_TEXT);
@@ -326,9 +328,9 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void askStorageAccess() {
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Backup folder access")
+        Ui.dialog(this).setTitle("Backup folder access")
                 .setMessage("Backups are saved to\n" + sharedBackupDir().getAbsolutePath()
-                        + "\n\nAndroid needs your OK for that: on the next screen allow 'All files access' for SPD Tool. "
+                        + "\n\nAndroid needs your OK for that: on the next screen allow 'All files access' for Unisoc Tool. "
                         + "Without it, backups go to the app's private folder instead.")
                 .setNegativeButton("Not now", null)
                 .setPositiveButton("Allow", (d, w) -> requestStorageAccess()).show();
@@ -420,8 +422,9 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         LinearLayout root = Ui.vbox(this);
         root.setBackgroundColor(Ui.BG);
 
-        // top bar: icon badge + wordmark/subtitle badge instead of plain text
+        // top bar: M3 icon buttons around the logo and the title block
         LinearLayout bar = new Ui.CappedRow(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(12), dp(8), dp(10), dp(6));
         bar.addView(barButton(Icons.INFO, v -> showAbout()));
         FrameLayout logoBadge = new FrameLayout(this);
@@ -431,8 +434,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         logoBadge.addView(logo, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
         bar.addView(logoBadge, Ui.lp(this, dp(38), dp(38), 0, 0, 10, 0));
         LinearLayout titleBox = Ui.vbox(this);
-        titleBox.addView(Ui.text(this, "SPD Tool", 20, Ui.TEXT, true));
-        titleBox.addView(Ui.badge(this, "BY XENIZTH", Ui.ON_ACCENT, Ui.ACCENT), Ui.wrapLp(this, 0, 3, 0, 0));
+        titleBox.addView(Ui.text(this, "Unisoc Tool", 20, Ui.TEXT, true));
+        titleBox.addView(Ui.badge(this, "BY KRYVEXX", Ui.ON_ACCENT, Ui.ACCENT), Ui.wrapLp(this, 0, 3, 0, 0));
         bar.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(barButton(Icons.REFRESH, v -> onRefresh()));
         bar.addView(barButton(Icons.SETTINGS, v -> showSettings()));
@@ -440,7 +443,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         barLp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(bar, barLp);
 
-        // Material 3 Expressive linear indicator (a ProgressBar subclass, so the field type stays the same)
+        // Material 3 linear progress indicator (a ProgressBar subclass, so the field type stays the same)
         com.google.android.material.progressindicator.LinearProgressIndicator indicator =
                 new com.google.android.material.progressindicator.LinearProgressIndicator(this);
         indicator.setIndeterminate(true);
@@ -465,8 +468,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         content.addView(console, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Material 3 Expressive bottom navigation bar (NavigationBarView): tonal active pill,
-        // labelled items, and the same four tabs / selectTab() behaviour as before.
+        // Material 3 navigation bar: tonal active pill, labelled items, same four tabs as before.
         com.google.android.material.bottomnavigation.BottomNavigationView nav =
                 new com.google.android.material.bottomnavigation.BottomNavigationView(this);
         navBar = nav;
@@ -487,9 +489,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private View barButton(int kind, View.OnClickListener l) {
-        View v = Ui.icon(this, kind, 20, Ui.ACCENT);
-        v.setClickable(true);
-        v.setOnClickListener(l);
+        View v = Ui.iconButton(this, kind, Ui.ACCENT, l);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         return v;
     }
@@ -567,16 +567,14 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         deviceBox.removeAllViews();
 
         // hero
-        LinearLayout hero = Ui.hbox(this);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setBackground(Ui.panel(this, Ui.HERO, 30));
-        hero.setPadding(dp(14), dp(14), dp(14), dp(14));
+        Ui.Card hero = Ui.card(this, Ui.HERO, 30, 14);
+        LinearLayout heroRow = Ui.hbox(this);
         ImageView hl = new ImageView(this);
         hl.setImageDrawable(new Logo());
-        hero.addView(hl, Ui.lp(this, dp(42), dp(42), 0, 0, 12, 0));
+        heroRow.addView(hl, Ui.lp(this, dp(42), dp(42), 0, 0, 12, 0));
         LinearLayout ht = Ui.vbox(this);
-        ht.addView(Ui.text(this, "SPD Tool", 20, Ui.TEXT, true));
-        ht.addView(Ui.text(this, "by Xenizth", 12, Ui.ACCENT, true));
+        ht.addView(Ui.text(this, "Unisoc Tool", 20, Ui.TEXT, true));
+        ht.addView(Ui.text(this, "by Kryvexx", 12, Ui.ACCENT, true));
         ht.addView(Ui.text(this, "Unisoc / Spreadtrum toolkit  ·  Root / No Root", 12, Ui.MUTED, false), Ui.fullLp(this, 2, 0));
         LinearLayout pills = Ui.hbox(this);
         boolean linked = !unisocDevices().isEmpty();
@@ -593,12 +591,13 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         }
         pills.addView(Ui.badge(this, rootMode ? "ROOT" : "NO ROOT", Ui.ACCENT, 0x55000000));
         ht.addView(pills, Ui.fullLp(this, 10, 0));
-        hero.addView(ht, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        heroRow.addView(ht, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        hero.addView(heroRow);
         deviceBox.addView(hero, Ui.fullLp(this, 8, 8));
 
         // connection card
         List<UsbDevice> devs = unisocDevices();
-        LinearLayout c1 = Ui.card(this, Ui.CARD);
+        Ui.Card c1 = Ui.card(this, Ui.CARD);
         LinearLayout head = Ui.hbox(this);
         boolean on = !devs.isEmpty();
         head.addView(Ui.iconBox(this, on ? Icons.PLUG : Icons.WARNING, on ? Ui.GREEN_BG : Ui.RED_BG,
@@ -617,28 +616,17 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         c1.addView(m, Ui.fullLp(this, 12, 0));
         deviceBox.addView(c1, Ui.fullLp(this, 8, 8));
 
-        // connection mode card
-        LinearLayout cm = Ui.card(this, Ui.CARD);
+        // connection mode card: Material 3 connected button group, exactly one mode selected
+        Ui.Card cm = Ui.card(this, Ui.CARD);
         cm.addView(cardHeader(Icons.KEY, "Connection Mode"));
-        // Material 3 segmented buttons: exactly one mode is always selected
         com.google.android.material.button.MaterialButtonToggleGroup modes =
                 new com.google.android.material.button.MaterialButtonToggleGroup(this);
         modes.setSingleSelection(true);
         modes.setSelectionRequired(true);
         int idNoRoot = View.generateViewId();
         int idRoot = View.generateViewId();
-        com.google.android.material.button.MaterialButton bNoRoot =
-                new com.google.android.material.button.MaterialButton(this);
-        bNoRoot.setId(idNoRoot);
-        bNoRoot.setText("No Root (Android USB)");
-        bNoRoot.setAllCaps(false);
-        com.google.android.material.button.MaterialButton bRoot =
-                new com.google.android.material.button.MaterialButton(this);
-        bRoot.setId(idRoot);
-        bRoot.setText("Root (su)");
-        bRoot.setAllCaps(false);
-        modes.addView(bNoRoot);
-        modes.addView(bRoot);
+        modes.addView(Ui.segment(this, "No Root (Android USB)", idNoRoot));
+        modes.addView(Ui.segment(this, "Root (su)", idRoot));
         modes.check(rootMode ? idRoot : idNoRoot);
         modes.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (isChecked) setRootMode(checkedId == idRoot);
@@ -654,7 +642,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         deviceBox.addView(cm, Ui.fullLp(this, 8, 8));
 
         // toolchain card
-        LinearLayout c2 = Ui.card(this, Ui.CARD);
+        Ui.Card c2 = Ui.card(this, Ui.CARD);
         c2.addView(cardHeader(Icons.CHIP, "Platform Binaries & Toolchain"));
         c2.addView(Ui.text(this, "Everything is built into the app. No Termux or downloads, and root is optional.", 14, Ui.MUTED, false),
                 Ui.fullLp(this, 6, 12));
@@ -671,27 +659,11 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         deviceBox.addView(c2, Ui.fullLp(this, 8, 8));
 
         // profile card
-        LinearLayout c3 = Ui.card(this, Ui.CARD);
+        Ui.Card c3 = Ui.card(this, Ui.CARD);
         LinearLayout h3 = Ui.hbox(this);
         h3.addView(cardHeader(Icons.PHONE, "Device Hardware Profile"),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        // Material 3 tonal button for auto-detect
-        com.google.android.material.button.MaterialButton auto =
-                new com.google.android.material.button.MaterialButton(this);
-        auto.setText("Auto-Detect");
-        auto.setAllCaps(false);
-        auto.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        auto.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        auto.setTextColor(Ui.TEXT);
-        auto.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.CHIP_SEL));
-        auto.setRippleColor(android.content.res.ColorStateList.valueOf(Ui.alpha(Ui.TEXT, 0.10f)));
-        auto.setCornerRadius(dp(100));
-        auto.setInsetTop(0);
-        auto.setInsetBottom(0);
-        auto.setMinHeight(dp(36));
-        auto.setPadding(dp(14), dp(6), dp(14), dp(6));
-        auto.setOnClickListener(v -> autoDetect());
-        h3.addView(auto);
+        h3.addView(Ui.button(this, "Auto-Detect", Ui.CHIP_SEL, Ui.TEXT, false, true, v -> autoDetect()));
         c3.addView(h3);
 
         String problem = profileProblem();
@@ -707,10 +679,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         }
 
         c3.addView(Ui.text(this, "Chipset Model", 14, Ui.MUTED, true), Ui.fullLp(this, 12, 6));
-        HorizontalScrollView chips = Ui.chipRow(this);
+        ChipGroup chips = Ui.chipGroup(this);
         for (Profiles.Chip chip : Profiles.CHIPS) {
             final Profiles.Chip cc = chip;
-            Ui.addChip(chips, Ui.chip(this, chip.label, chip.id.equals(chipId), v -> selectChip(cc)));
+            chips.addView(Ui.chip(this, chip.label, chip.id.equals(chipId), v -> selectChip(cc)));
         }
         c3.addView(chips);
 
@@ -719,20 +691,26 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         if (cur == null) {
             c3.addView(Ui.text(this, "Select a chipset first.", 13, Ui.MUTED, false));
         } else {
-            HorizontalScrollView brands = Ui.chipRow(this);
+            ChipGroup brands = Ui.chipGroup(this);
             for (String b : cur.brands) {
                 final String bid = b.toLowerCase(Locale.US);
-                Ui.addChip(brands, Ui.chip(this, b, bid.equals(brandId), v -> selectProfile(chipId, bid)));
+                brands.addView(Ui.chip(this, b, bid.equals(brandId), v -> selectProfile(chipId, bid)));
             }
             c3.addView(brands);
 
             c3.addView(Ui.text(this, "Load addresses", 14, Ui.MUTED, true), Ui.fullLp(this, 12, 4));
             c3.addView(Ui.text(this, "Defaults for the chosen chipset. Change them only if your loader documents other values.",
                     13, Ui.MUTED, false), Ui.fullLp(this, 0, 4));
-            c3.addView(addrField("FDL1 address", "fdl1"), Ui.fullLp(this, 6, 0));
-            c3.addView(addrField("FDL2 address", "fdl2"), Ui.fullLp(this, 6, 0));
-            c3.addView(addrField("exec_addr (Standard hex mode)", "exec"), Ui.fullLp(this, 6, 0));
-            c3.addView(addrField("exec_addr (Alternate hex mode)", "alt"), Ui.fullLp(this, 6, 0));
+            c3.addView(addrBlock("FDL1 address",
+                    "RAM address where the first loader (fdl1.bin) is copied.", "fdl1"), Ui.fullLp(this, 10, 0));
+            c3.addView(addrBlock("FDL2 address",
+                    "RAM address where the second loader (fdl2.bin) is copied.", "fdl2"), Ui.fullLp(this, 10, 0));
+            c3.addView(addrBlock("exec_addr - Standard",
+                    "Sent before FDL1 when Hex Mode is Standard (Operations tab). Leave empty if unused.", "exec"),
+                    Ui.fullLp(this, 10, 0));
+            c3.addView(addrBlock("exec_addr - Alternate",
+                    "Sent before FDL1 when Hex Mode is Alternate (Operations tab). Leave empty if unused.", "alt"),
+                    Ui.fullLp(this, 10, 0));
         }
         deviceBox.addView(c3, Ui.fullLp(this, 8, 8));
     }
@@ -753,7 +731,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                     rootMode = true;
                     prefs.edit().putBoolean("root", true).apply();
                 } else {
-                    toast("Root was not granted. Install Magisk / KernelSU and allow SPD Tool, then try again.");
+                    toast("Root was not granted. Install Magisk / KernelSU and allow Unisoc Tool, then try again.");
                 }
                 renderDevice();
             });
@@ -775,9 +753,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private View miniStatus(int kind, String name, String sub, boolean ready) {
-        LinearLayout l = Ui.card(this, Ui.CARD_DARK);
-        l.setBackground(Ui.round(this, Ui.CARD_DARK, 16));
-        l.setPadding(dp(11), dp(11), dp(11), dp(11));
+        Ui.Card l = Ui.card(this, Ui.CARD_DARK, 16, 11);
         LinearLayout top = Ui.hbox(this);
         top.addView(Ui.iconBox(this, kind, ready ? Ui.GREEN_BG : Ui.RED_BG, ready ? Ui.GREEN : Ui.RED_TEXT, 34));
         View sp = new View(this);
@@ -791,17 +767,20 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         return l;
     }
 
+    /** A visible label and description above an address field, so the name stays readable after typing. */
+    private View addrBlock(String title, String description, String key) {
+        LinearLayout box = Ui.vbox(this);
+        box.addView(Ui.text(this, title, 14, Ui.TEXT, true));
+        box.addView(Ui.text(this, description, 12, Ui.MUTED, false), Ui.fullLp(this, 2, 0));
+        box.addView(addrField(title, key), Ui.fullLp(this, 6, 0));
+        return box;
+    }
+
+    /** Address text field (Material 3 outlined). The name stays visible above it, so it is never lost after typing. */
     private View addrField(String hint, final String key) {
-        final EditText e = new EditText(this);
-        e.setHint(hint);
+        TextInputLayout til = Ui.field(this, "Address (hex or decimal)", true);
+        final EditText e = til.getEditText();
         e.setText(addr(key));
-        e.setSingleLine(true);
-        e.setTextColor(Ui.TEXT);
-        e.setHintTextColor(Ui.MUTED);
-        e.setTextSize(14);
-        e.setTypeface(android.graphics.Typeface.MONOSPACE);
-        e.setBackground(Ui.round(this, Ui.CARD_DARK, 14));
-        e.setPadding(dp(12), dp(10), dp(12), dp(10));
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -810,7 +789,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                 prefs.edit().putString(chipId + "." + key, s.toString().trim()).apply();
             }
         });
-        return e;
+        return til;
     }
 
     // ------------------------------------------------------------------ profile state
@@ -913,7 +892,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         }
         String[] names = new String[found.size()];
         for (int i = 0; i < names.length; i++) names[i] = found.get(i)[0] + " / " + found.get(i)[1];
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Choose profile").setItems(names,
+        Ui.dialog(this).setTitle("Choose profile").setItems(names,
                 (d, w) -> selectProfile(found.get(w)[0], found.get(w)[1])).show();
     }
 
@@ -941,22 +920,23 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             opsBox.addView(Ui.banner(this, Icons.WARNING, problem, Ui.RED_BANNER, Ui.RED_TEXT), Ui.fullLp(this, 0, 12));
         }
 
-        LinearLayout opts = Ui.card(this, Ui.CARD);
+        Ui.Card opts = Ui.card(this, Ui.CARD);
         opts.addView(Ui.text(this, "Hex Mode (exec_addr)", 14, Ui.TEXT, true));
-        HorizontalScrollView hex = Ui.chipRow(this);
+        opts.addView(Ui.text(this, "Which exec_addr from the Device tab is sent before FDL1. Standard and Alternate use "
+                + "their own address; None sends no exec_addr. Only needed for the BROM signature-bypass route.",
+                12, Ui.MUTED, false), Ui.fullLp(this, 2, 0));
+        ChipGroup hex = Ui.chipGroup(this);
         for (int i = 0; i < HEX_LABELS.length; i++) {
             final int idx = i;
-            Ui.addChip(hex, Ui.chip(this, HEX_LABELS[i], i == hexMode, v -> { hexMode = idx; savePrefs(); renderOps(); }));
+            hex.addView(Ui.chip(this, HEX_LABELS[i], i == hexMode, v -> { hexMode = idx; savePrefs(); renderOps(); }));
         }
         opts.addView(hex, Ui.fullLp(this, 8, 0));
-        View div = new View(this);
-        div.setBackgroundColor(0x33FFFFFF);
-        opts.addView(div, Ui.lp(this, ViewGroup.LayoutParams.MATCH_PARENT, 1, 0, 14, 0, 14));
+        opts.addView(Ui.divider(this), Ui.lp(this, ViewGroup.LayoutParams.MATCH_PARENT, 1, 0, 14, 0, 14));
         opts.addView(Ui.text(this, "Reboot Mode After Execution", 14, Ui.TEXT, true));
-        HorizontalScrollView rb = Ui.chipRow(this);
+        ChipGroup rb = Ui.chipGroup(this);
         for (int i = 0; i < REBOOT_LABELS.length; i++) {
             final int idx = i;
-            Ui.addChip(rb, Ui.chip(this, REBOOT_LABELS[i], i == rebootMode, v -> { rebootMode = idx; savePrefs(); renderOps(); }));
+            rb.addView(Ui.chip(this, REBOOT_LABELS[i], i == rebootMode, v -> { rebootMode = idx; savePrefs(); renderOps(); }));
         }
         opts.addView(rb, Ui.fullLp(this, 8, 0));
         opsBox.addView(opts, Ui.fullLp(this, 0, 12));
@@ -1027,14 +1007,13 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         return p;
     }
 
+    /** One operation tile: a clickable Material 3 card with icon, tag, title and description. */
     private View tileView(final Tile t) {
         final int accent = SECTION_COLORS[t.kind];
-        LinearLayout l = Ui.vbox(this);
-        l.setBackground(Ui.ripple(Ui.tinted(this, accent, 26)));
-        l.setPadding(dp(12), dp(12), dp(12), dp(12));
-        l.setClickable(true);
-        l.setOnClickListener(v -> { haptic(v); if (ready()) t.action.run(); });
-        l.setOnTouchListener((v, ev) -> {
+        Ui.Card card = Ui.card(this, Ui.mix(Ui.CARD, accent, 0.18f), 26, 12);
+        card.setClickable(true);
+        card.setOnClickListener(v -> { haptic(v); if (ready()) t.action.run(); });
+        card.setOnTouchListener((v, ev) -> {
             if (!animOn()) return false;
             int a = ev.getActionMasked();
             if (a == android.view.MotionEvent.ACTION_DOWN) v.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start();
@@ -1043,9 +1022,9 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             return false;
         });
         if (animateTiles) {
-            l.setAlpha(0f);
-            l.setTranslationY(dp(18));
-            l.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(tileIndex++, 14) * 28L).setDuration(260).start();
+            card.setAlpha(0f);
+            card.setTranslationY(dp(18));
+            card.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(tileIndex++, 14) * 28L).setDuration(260).start();
         }
         LinearLayout top = Ui.hbox(this);
         top.addView(t.icon != 0
@@ -1053,10 +1032,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                 : Ui.iconBox(this, t.glyph, Ui.mix(Ui.CARD, accent, 0.24f), accent, 40));
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
         top.addView(Ui.badge(this, t.tag, accent, Ui.mix(Ui.CARD, accent, 0.16f)));
-        l.addView(top);
-        l.addView(Ui.ellipsized(Ui.text(this, t.title, 15, Ui.TEXT, true), 1), Ui.fullLp(this, 10, 0));
-        l.addView(Ui.ellipsized(Ui.mono(this, t.desc, 11, Ui.MUTED), 3), Ui.fullLp(this, 3, 0));
-        return l;
+        card.addView(top);
+        card.addView(Ui.ellipsized(Ui.text(this, t.title, 15, Ui.TEXT, true), 1), Ui.fullLp(this, 10, 0));
+        card.addView(Ui.ellipsized(Ui.mono(this, t.desc, 11, Ui.MUTED), 3), Ui.fullLp(this, 3, 0));
+        return card;
     }
 
     /** Common gate for every operation tile. */
@@ -1102,11 +1081,9 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
 
     private void opBackup() {
         final EditText names = dialogField("boot vbmeta vendor_boot", "boot");
-        final CheckBox all = new CheckBox(this);
-        all.setText("Everything except userdata/cache (all_lite, large)");
-        all.setTextColor(Ui.TEXT);
+        final CheckBox all = Ui.checkBox(this, "Everything except userdata/cache (all_lite, large)", false);
         LinearLayout box = dialogBox(names, all);
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Backup partitions")
+        Ui.dialog(this).setTitle("Backup partitions")
                 .setMessage("Partition names, separated by spaces. Files are saved as <name>.bin in Backup Files.")
                 .setView(box).setNegativeButton("Cancel", null)
                 .setPositiveButton("Back up", (d, w) -> {
@@ -1143,7 +1120,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         final String[] names = new String[files.length];
         final boolean[] on = new boolean[files.length];
         for (int i = 0; i < files.length; i++) names[i] = files[i].getName();
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Restore which backups?")
+        Ui.dialog(this).setTitle("Restore which backups?")
                 .setMultiChoiceItems(names, on, (d, which, checked) -> on[which] = checked)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Next", (d, w) -> {
@@ -1222,15 +1199,12 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void opErasePersist() {
-        final CheckBox bk = new CheckBox(this);
-        bk.setText("Back up persist first (recommended)");
-        bk.setTextColor(Ui.TEXT);
-        bk.setChecked(true);
+        final CheckBox bk = Ui.checkBox(this, "Back up persist first (recommended)", true);
         final EditText typed = dialogField("Type ERASE to confirm", "");
         typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         LinearLayout box = dialogBox(bk, typed);
-        final AlertDialog dlg = new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Erase persist partition")
+        final AlertDialog dlg = Ui.dialog(this).setTitle("Erase persist partition")
                 .setMessage("persist usually holds sensor, camera, fingerprint and Wi-Fi/Bluetooth calibration and MAC data that cannot be "
                         + "regenerated. Features can stop working afterwards.")
                 .setView(box).setNegativeButton("Cancel", null)
@@ -1245,6 +1219,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                     startSession(a, rebootMode);
                 }).create();
         dlg.show();
+        Ui.styleDialog(dlg);
         gateOnWord(dlg, typed, "ERASE");
     }
 
@@ -1252,11 +1227,9 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         final EditText typed = dialogField("Type FRP to confirm", "");
         typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        final CheckBox persist = new CheckBox(this);
-        persist.setText("Also erase persist (some devices store the FRP block there - destructive, see below)");
-        persist.setTextColor(Ui.TEXT);
+        final CheckBox persist = Ui.checkBox(this, "Also erase persist (some devices store the FRP block there - destructive, see below)", false);
         LinearLayout box = dialogBox(typed, persist);
-        final AlertDialog dlg = new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Remove FRP lock")
+        final AlertDialog dlg = Ui.dialog(this).setTitle("Remove FRP lock")
                 .setMessage("Runs: e frp\nThis erases the Factory Reset Protection partition (Google account lock data), "
                         + "letting you set the phone up with a different account after a factory reset.\n\n"
                         + "Only use this on a device you own. Not every Unisoc phone names the partition frp - if the erase "
@@ -1280,6 +1253,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                     startSession(a, rebootMode);
                 }).create();
         dlg.show();
+        Ui.styleDialog(dlg);
         gateOnWord(dlg, typed, "FRP");
     }
 
@@ -1495,11 +1469,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
 
     private void opCustom() {
         final EditText args = dialogField("e.g. r boot", "");
-        final CheckBox ex = new CheckBox(this);
-        ex.setText("Add the reboot command when finished");
-        ex.setTextColor(Ui.TEXT);
-        ex.setChecked(true);
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Custom spd_dump commands")
+        final CheckBox ex = Ui.checkBox(this, "Add the reboot command when finished", true);
+        Ui.dialog(this).setTitle("Custom spd_dump commands")
                 .setMessage("Runs after the loaders are sent. Quote arguments that contain spaces.")
                 .setView(dialogBox(args, ex)).setNegativeButton("Cancel", null)
                 .setPositiveButton("Run", (d, w) -> {
@@ -1642,7 +1613,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void unlockFail(String step, final Runnable retry) {
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Unlock step failed")
+        Ui.dialog(this).setTitle("Unlock step failed")
                 .setMessage("The '" + step + "' step failed - details are in the Console.\n\n"
                         + "The phone may be download-mode-only right now: it does not boot normally until the restore step runs. "
                         + "You can retry this step, or stop here and re-run 'Bootloader unlock' later (any earlier dumps get overwritten).")
@@ -1673,7 +1644,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                 + "U-Boot: replaces the bundled UMS9230 universal EMMC cboot in the flash step - useful for UFS storage or matching firmware.\n"
                 + "Leave both automatic to use the phone dump + bundled cboot.",
                 13, Ui.MUTED, false), Ui.fullLp(this, 4, 0));
-        AlertDialog dlg = new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Unlock loaders")
+        AlertDialog dlg = Ui.dialog(this).setTitle("Unlock loaders")
                 .setView(box)
                 .setNegativeButton("Stop the unlock", null)
                 .setPositiveButton("Start unlock", (d, w) -> unlockStageBackup()).create();
@@ -1683,6 +1654,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             unlockSplClear = null; unlockUbClear = null;
         });
         dlg.show();
+        Ui.styleDialog(dlg);
     }
 
     private LinearLayout loaderRow(String title, final boolean spl) {
@@ -1699,14 +1671,9 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), spl ? REQ_UNLOCK_SPL : REQ_UNLOCK_UBOOT);
         });
-        imp.setPadding(dp(14), dp(7), dp(14), dp(7));
-        imp.setTextSize(14);
         row.addView(imp, Ui.wrapLp(this, 0, 0, 6, 0));
         File f = spl ? customSplFile() : customUbFile();
-        View clr = Ui.icon(this, Icons.CLOSE, 14, Ui.MUTED);
-        clr.setPadding(dp(8), dp(6), dp(4), dp(6));
-        clr.setClickable(true);
-        clr.setOnClickListener(v -> { f.delete(); refreshUnlockRows(); });
+        View clr = Ui.iconButton(this, Icons.CLOSE, Ui.MUTED, v -> { f.delete(); refreshUnlockRows(); });
         clr.setVisibility(f.isFile() ? View.VISIBLE : View.GONE);
         if (spl) unlockSplClear = clr; else unlockUbClear = clr;
         row.addView(clr);
@@ -1811,7 +1778,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void unlockStageErase() {
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Step 2/5 - confirm loaders erased")
+        Ui.dialog(this).setTitle("Step 2/5 - confirm loaders erased")
                 .setMessage("Loaders patched.\n\nUnplug the phone, put it back into download mode (key combo while plugging the cable) and keep it connected.\n\n"
                         + "This session erases splloader and splloader_bak once more, then reboots the phone into download mode again.")
                 .setNegativeButton("Stop the unlock", null)
@@ -1831,7 +1798,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             cboot = unlockWork("fdl2-cboot.bin");
             if (!prepareCboot(cboot)) return;
         }
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Step 3/5 - flash modified U-Boot")
+        Ui.dialog(this).setTitle("Step 3/5 - flash modified U-Boot")
                 .setMessage(customUb.isFile()
                         ? "Writes YOUR U-Boot (" + customUb.getName() + ", " + sizeText(customUb.length())
                         + ") into the uboot partition, then reboots.\n\n"
@@ -1872,7 +1839,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         if (!splUnlock.isFile()) { unlockFail("unlock boot (patched SPL missing)", this::unlockStageBackup); return; }
         final String a1 = addr("fdl1");
         if (!ADDR.matcher(a1).matches()) { toast("Invalid FDL1 address in the Device tab"); return; }
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Step 4/5 - run the unlock" + (attempt > 1 ? " (try " + attempt + ")" : ""))
+        Ui.dialog(this).setTitle("Step 4/5 - run the unlock" + (attempt > 1 ? " (try " + attempt + ")" : ""))
                 .setMessage("Unplug the phone and enter download mode again.\n\n"
                         + "The app sends the PATCHED SPL to RAM and then just waits. Watch the console: as soon as the download finishes, UNPLUG the USB cable.\n"
                         + "The patched SPL then boots the modified U-Boot from the uboot partition, which writes the unlock state. The session ends "
@@ -1889,7 +1856,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                     args.add("fdl"); args.add(splUnlock.getAbsolutePath()); args.add(a1);
                     sessionDone = ok -> {
                         if (ok) {
-                            new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Unlock boot ran")
+                            Ui.dialog(this).setTitle("Unlock boot ran")
                                     .setMessage("The session ended (cable pulled). The modified U-Boot should have written the unlock state.\n\n"
                                             + "Run it once more (\"may need twice\"), or check whether the phone is unlocked now (step 5).")
                                     .setNegativeButton("Run again", (d2, w2) -> unlockStageUnlock(attempt + 1))
@@ -1903,7 +1870,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void unlockStageCheck() {
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Step 5/5 - check unlock state")
+        Ui.dialog(this).setTitle("Step 5/5 - check unlock state")
                 .setMessage("Unplug the phone and enter download mode again.\n\n"
                         + "The app reads the unlock-state stamp (miscdata, offset 8192, 64 bytes). All zeros = still locked; otherwise the phone reports unlocked.")
                 .setNegativeButton("Stop the unlock", null)
@@ -1931,13 +1898,13 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             return;
         }
         if (unlocked) {
-            new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Bootloader state: UNLOCKED")
+            Ui.dialog(this).setTitle("Bootloader state: UNLOCKED")
                     .setMessage("The 64-byte state at miscdata offset 8192 is populated (starts with: "
                             + preview + ").\n\nLast step: restore the loaders and wipe misc so the phone boots normally.")
                     .setNegativeButton("Stop the unlock", null)
                     .setPositiveButton("Continue", (d, w) -> unlockStageRestore()).show();
         } else {
-            new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Bootloader state: still locked")
+            Ui.dialog(this).setTitle("Bootloader state: still locked")
                     .setMessage("The state stamp is all zeros. Run the unlock boot again (step 4) - the state write may need to run twice.")
                     .setNegativeButton("Stop the unlock", null)
                     .setPositiveButton("Run unlock again", (d, w) -> unlockStageUnlock(1)).show();
@@ -1971,7 +1938,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
 
     private void unlockFinished() {
         append("\nBootloader unlock finished. splloader.bin and uboot.bin stay in Backup Files for a future relock.\n\n");
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Bootloader unlock finished")
+        Ui.dialog(this).setTitle("Bootloader unlock finished")
                 .setMessage("The phone reboots now and should boot normally while reporting an unlocked bootloader.\n\n"
                         + "Keep the backups (splloader.bin and uboot.bin in Backup Files) in case something breaks.\n"
                         + "OTA updates may not install anymore from now on.")
@@ -2005,10 +1972,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         final File[] in = listFiles(inputDir), bk = listFiles(backupDir);
         final List<String[]> fdls = listProfiles();
 
-        HorizontalScrollView chips = Ui.chipRow(this);
-        Ui.addChip(chips, Ui.chip(this, "Input Files (" + in.length + ")", Icons.DOWNLOAD, filesSub == SUB_INPUT, v -> { filesSub = SUB_INPUT; renderFiles(); }));
-        Ui.addChip(chips, Ui.chip(this, "Backup Files (" + bk.length + ")", Icons.BOX, filesSub == SUB_BACKUP, v -> { filesSub = SUB_BACKUP; renderFiles(); }));
-        Ui.addChip(chips, Ui.chip(this, "FDLs (" + fdls.size() + ")", Icons.SAVE, filesSub == SUB_FDL, v -> { filesSub = SUB_FDL; renderFiles(); }));
+        ChipGroup chips = Ui.chipGroup(this);
+        chips.addView(Ui.chip(this, "Input Files (" + in.length + ")", Icons.DOWNLOAD, filesSub == SUB_INPUT, v -> { filesSub = SUB_INPUT; renderFiles(); }));
+        chips.addView(Ui.chip(this, "Backup Files (" + bk.length + ")", Icons.BOX, filesSub == SUB_BACKUP, v -> { filesSub = SUB_BACKUP; renderFiles(); }));
+        chips.addView(Ui.chip(this, "FDLs (" + fdls.size() + ")", Icons.SAVE, filesSub == SUB_FDL, v -> { filesSub = SUB_FDL; renderFiles(); }));
         filesBox.addView(chips, Ui.fullLp(this, 8, 12));
 
         if (filesSub == SUB_INPUT) {
@@ -2070,9 +2037,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void emptyState(int kind, String title, String body) {
-        LinearLayout c = Ui.card(this, Ui.CARD_DARK);
-        c.setGravity(Gravity.CENTER_HORIZONTAL);
-        c.setPadding(dp(16), dp(24), dp(16), dp(24));
+        Ui.Card c = Ui.card(this, Ui.CARD_DARK, 28, 24);
+        c.body.setGravity(Gravity.CENTER_HORIZONTAL);
         View icon = Ui.iconBox(this, kind, Ui.CARD, Ui.MUTED, 56);
         c.addView(icon);
         TextView t = Ui.text(this, title, 18, Ui.TEXT, true);
@@ -2086,41 +2052,41 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private View fileRow(final File f, boolean dir, Runnable tap) {
-        LinearLayout row = Ui.hbox(this);
-        row.setBackground(Ui.round(this, Ui.CARD_DARK, 16));
-        row.setPadding(dp(11), dp(10), dp(11), dp(10));
-        row.addView(Ui.iconBox(this, Icons.DOC, Ui.ICON_BG, Ui.TEXT, 36), Ui.wrapLp(this, 0, 0, 11, 0));
+        Ui.Card row = Ui.card(this, Ui.CARD_DARK, 16, 11);
+        LinearLayout line = Ui.hbox(this);
+        line.addView(Ui.iconBox(this, Icons.DOC, Ui.ICON_BG, Ui.TEXT, 36), Ui.wrapLp(this, 0, 0, 11, 0));
         LinearLayout mid = Ui.vbox(this);
         mid.addView(Ui.ellipsized(Ui.text(this, f.getName(), 15, Ui.TEXT, true), 1));
         mid.addView(Ui.text(this, new SimpleDateFormat("M/d/yyyy h:mm a", Locale.US).format(new Date(f.lastModified()))
                 + "  ·  " + sizeText(f.length()), 12, Ui.MUTED, false));
-        row.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        line.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         // addView(view, null) crashes (ViewGroup.generateLayoutParams(null) -> NPE) - omit the params
         // argument entirely so addView() generates a default LayoutParams instead.
-        row.addView(delButton(v -> confirm("Delete file?", f.getName(), "Delete", () -> { f.delete(); renderFiles(); })));
+        line.addView(delButton(v -> confirm("Delete file?", f.getName(), "Delete", () -> { f.delete(); renderFiles(); })));
+        row.addView(line);
         return row;
     }
 
     private View delButton(View.OnClickListener l) {
-        View v = Ui.icon(this, Icons.TRASH, 18, Ui.RED_TEXT);
-        v.setPadding(dp(9), dp(5), dp(3), dp(5));
-        v.setClickable(true);
-        v.setOnClickListener(l);
-        return v;
+        return Ui.iconButton(this, Icons.TRASH, Ui.RED_TEXT, l);
     }
 
     private View dirRow(String title, String sub, boolean active, final Runnable tap, final Runnable delete) {
-        LinearLayout row = Ui.hbox(this);
-        row.setBackground(Ui.ripple(active ? Ui.outline(this, Ui.CARD_DARK, Ui.ACCENT, 16) : Ui.round(this, Ui.CARD_DARK, 16)));
-        row.setPadding(dp(11), dp(10), dp(11), dp(10));
+        Ui.Card row = Ui.card(this, Ui.CARD_DARK, 16, 11);
         row.setClickable(true);
         row.setOnClickListener(v -> tap.run());
-        row.addView(Ui.iconBox(this, Icons.FOLDER, Ui.ICON_BG, Ui.TEXT, 36), Ui.wrapLp(this, 0, 0, 11, 0));
+        if (active) {
+            row.setStrokeColor(Ui.ACCENT);
+            row.setStrokeWidth(dp(2));
+        }
+        LinearLayout line = Ui.hbox(this);
+        line.addView(Ui.iconBox(this, Icons.FOLDER, Ui.ICON_BG, Ui.TEXT, 36), Ui.wrapLp(this, 0, 0, 11, 0));
         LinearLayout mid = Ui.vbox(this);
         mid.addView(Ui.ellipsized(Ui.text(this, title, 15, Ui.TEXT, true), 1));
         mid.addView(Ui.ellipsized(Ui.text(this, (active ? "Active  ·  " : "") + sub, 12, Ui.MUTED, false), 1));
-        row.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(delButton(v -> delete.run()));
+        line.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        line.addView(delButton(v -> delete.run()));
+        row.addView(line);
         return row;
     }
 
@@ -2251,23 +2217,11 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         box.setPadding(dp(16), dp(8), dp(16), dp(8));
         LinearLayout bar = Ui.hbox(this);
         bar.addView(Ui.text(this, "Console", 18, Ui.ACCENT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView stop = Ui.text(this, "Stop", 13, 0xFFFFFFFF, true);
-        stop.setBackground(Ui.ripple(Ui.round(this, Ui.RED, 14)));
-        stop.setPadding(dp(14), dp(7), dp(14), dp(7));
-        stop.setClickable(true);
-        stop.setOnClickListener(v -> { runner.cancel(); append("\n[stop requested]\n"); });
+        View stop = Ui.button(this, "Stop", Ui.RED, 0xFFFFFFFF, false, true, v -> { runner.cancel(); append("\n[stop requested]\n"); });
         bar.addView(stop, Ui.wrapLp(this, 0, 0, 8, 0));
-        TextView copy = Ui.text(this, "Copy", 13, Ui.TEXT, true);
-        copy.setBackground(Ui.ripple(Ui.round(this, Ui.CHIP_SEL, 14)));
-        copy.setPadding(dp(14), dp(7), dp(14), dp(7));
-        copy.setClickable(true);
-        copy.setOnClickListener(v -> copyLog());
+        View copy = Ui.button(this, "Copy", Ui.CHIP_SEL, Ui.TEXT, false, true, v -> copyLog());
         bar.addView(copy, Ui.wrapLp(this, 0, 0, 8, 0));
-        TextView clear = Ui.text(this, "Clear", 13, Ui.TEXT, true);
-        clear.setBackground(Ui.ripple(Ui.round(this, Ui.CHIP_SEL, 14)));
-        clear.setPadding(dp(14), dp(7), dp(14), dp(7));
-        clear.setClickable(true);
-        clear.setOnClickListener(v -> { logBuf.setLength(0); logView.setText(""); });
+        View clear = Ui.button(this, "Clear", Ui.CHIP_SEL, Ui.TEXT, false, true, v -> { logBuf.setLength(0); logView.setText(""); });
         bar.addView(clear);
         box.addView(bar, Ui.fullLp(this, 0, 8));
 
@@ -2281,19 +2235,11 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
 
         LinearLayout in = Ui.hbox(this);
         stdinInput = new EditText(this);
-        stdinInput.setHint("send a line to spd_dump (while running)");
-        stdinInput.setHintTextColor(Ui.MUTED);
-        stdinInput.setTextColor(Ui.TEXT);
         stdinInput.setSingleLine(true);
-        stdinInput.setTextSize(14);
-        stdinInput.setBackground(Ui.round(this, Ui.CARD_DARK, 16));
-        stdinInput.setPadding(dp(12), dp(10), dp(12), dp(10));
-        in.addView(stdinInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView send = Ui.text(this, "Send", 13, Ui.ON_ACCENT, true);
-        send.setBackground(Ui.ripple(Ui.round(this, Ui.ACCENT, 16)));
-        send.setPadding(dp(18), dp(12), dp(18), dp(12));
-        send.setClickable(true);
-        send.setOnClickListener(v -> {
+        stdinInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        in.addView(Ui.wrapEdit(stdinInput, "Send a line to spd_dump (while running)"),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        View send = Ui.button(this, "Send", Ui.ACCENT, Ui.ON_ACCENT, false, true, v -> {
             final String line = stdinInput.getText().toString();
             stdinInput.setText("");
             append("> " + line + "\n");
@@ -2315,41 +2261,24 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private void showSettings() {
         final EditText wait = dialogField("Seconds to wait for the device", String.valueOf(prefs.getInt("wait", 60)));
         wait.setInputType(InputType.TYPE_CLASS_NUMBER);
-        final CheckBox keep = new CheckBox(this);
-        keep.setText("Keep the screen on while a session runs");
-        keep.setTextColor(Ui.TEXT);
-        keep.setChecked(prefs.getBoolean("keepOn", true));
-        final CheckBox anim = new CheckBox(this);
-        anim.setText("Animations");
-        anim.setTextColor(Ui.TEXT);
-        anim.setChecked(prefs.getBoolean("anim", true));
-        final CheckBox hap = new CheckBox(this);
-        hap.setText("Haptic feedback on taps");
-        hap.setTextColor(Ui.TEXT);
-        hap.setChecked(prefs.getBoolean("haptic", true));
+        final CompoundButton keep = Ui.switchRow(this, "Keep the screen on while a session runs", prefs.getBoolean("keepOn", true));
+        final CompoundButton anim = Ui.switchRow(this, "Animations", prefs.getBoolean("anim", true));
+        final CompoundButton hap = Ui.switchRow(this, "Haptic feedback on taps", prefs.getBoolean("haptic", true));
         TextView themeLabel = Ui.text(this, "Theme", 15, Ui.TEXT, true);
         final int[] pick = {prefs.getInt("theme", 0)};
-        final HorizontalScrollView themes = Ui.chipRow(this);
+        ChipGroup themes = Ui.chipGroup(this);
+        themes.setSelectionRequired(true);
         for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
             final int idx = i;
-            Ui.addChip(themes, Ui.chip(this, Ui.THEME_NAMES[i], i == pick[0], v -> {
-                pick[0] = idx;
-                for (int k = 0; k < Ui.THEME_NAMES.length; k++) {
-                    View c = ((LinearLayout) themes.getChildAt(0)).getChildAt(k);
-                    c.setAlpha(k == idx ? 1f : 0.55f);
-                }
-            }));
+            themes.addView(Ui.chip(this, Ui.THEME_NAMES[i], i == pick[0], v -> pick[0] = idx));
         }
-        for (int k = 0; k < Ui.THEME_NAMES.length; k++)
-            ((LinearLayout) themes.getChildAt(0)).getChildAt(k).setAlpha(k == pick[0] ? 1f : 0.55f);
         TextView waitLabel = Ui.text(this, "Device wait time (seconds)", 15, Ui.TEXT, true);
         TextView waitHelp = Ui.text(this, "How long the app waits for the phone to appear on USB after you tap an operation. "
                 + "Raise it if you need more time to get into download mode. Range 5 - 600.", 13, Ui.MUTED, false);
         TextView keepHelp = Ui.text(this, "Stops the screen from turning off during a flash or backup, which could interrupt it.", 13, Ui.MUTED, false);
-        keepHelp.setPadding(dp(32), 0, 0, 0);
         ScrollView sv = new ScrollView(this);
         sv.addView(dialogBox(themeLabel, themes, waitLabel, waitHelp, wait, keep, keepHelp, anim, hap));
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle("Settings").setView(sv)
+        Ui.dialog(this).setTitle("Settings").setView(sv)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", (d, w) -> {
                     int s = 60;
@@ -2369,10 +2298,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         ImageView logo = new ImageView(this);
         logo.setImageDrawable(new Logo());
         box.addView(logo, Ui.lp(this, dp(56), dp(56), 0, 0, 0, 10));
-        TextView name = Ui.text(this, "SPD Tool", 20, Ui.TEXT, true);
+        TextView name = Ui.text(this, "Unisoc Tool", 20, Ui.TEXT, true);
         name.setGravity(Gravity.CENTER);
         box.addView(name);
-        TextView by = Ui.text(this, "by Xenizth  ·  v" + versionName(), 13, Ui.ACCENT, true);
+        TextView by = Ui.text(this, "by Kryvexx  ·  v" + versionName(), 13, Ui.ACCENT, true);
         by.setGravity(Gravity.CENTER);
         box.addView(by, Ui.fullLp(this, 2, 12));
         TextView what = Ui.text(this, "A phone-side front end for TomKing's spd_dump (with libusb) for Unisoc / Spreadtrum devices. "
@@ -2387,7 +2316,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         box.addView(paths, Ui.fullLp(this, 0, 8));
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
-        new AlertDialog.Builder(this, R.style.SpdDialog).setView(sv).setPositiveButton("Close", null).show();
+        Ui.dialog(this).setView(sv).setPositiveButton("Close", null).show();
     }
 
     private String versionName() {
@@ -2399,7 +2328,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     }
 
     private void confirm(String title, String msg, String yes, final Runnable ok) {
-        new AlertDialog.Builder(this, R.style.SpdDialog).setTitle(title).setMessage(msg).setNegativeButton("Cancel", null)
+        Ui.dialog(this).setTitle(title).setMessage(msg).setNegativeButton("Cancel", null)
                 .setPositiveButton(yes, (d, w) -> ok.run()).show();
     }
 
@@ -2422,12 +2351,13 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         box.addView(scroll, scLp);
         box.addView(Ui.text(this, "Type " + word + " below, then press Proceed", 13, Ui.MUTED, false),
                 Ui.fullLp(this, 12, 4));
-        box.addView(input, Ui.fullLp(this, 4, 4));
+        box.addView(Ui.wrapEdit(input, null), Ui.fullLp(this, 4, 4));
 
-        AlertDialog dlg = new AlertDialog.Builder(this, R.style.SpdDialog).setTitle(title)
+        AlertDialog dlg = Ui.dialog(this).setTitle(title)
                 .setView(box)
                 .setNegativeButton("Cancel", null).setPositiveButton("Proceed", (d, w) -> ok.run()).create();
         dlg.show();
+        Ui.styleDialog(dlg);
         if (dlg.getWindow() != null) {
             dlg.getWindow().setLayout(Math.min(dp(360), getResources().getDisplayMetrics().widthPixels - dp(32)),
                     WindowManager.LayoutParams.WRAP_CONTENT);
@@ -2454,10 +2384,14 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         return e;
     }
 
+    /** Stacks dialog content with Material 3 text fields around every EditText. */
     private LinearLayout dialogBox(View... views) {
         LinearLayout box = Ui.vbox(this);
         box.setPadding(dp(16), dp(8), dp(16), 0);
-        for (View v : views) box.addView(v, Ui.fullLp(this, 4, 4));
+        for (View v : views) {
+            View w = v instanceof EditText ? Ui.wrapEdit((EditText) v, null) : v;
+            box.addView(w, Ui.fullLp(this, 4, 4));
+        }
         return box;
     }
 
