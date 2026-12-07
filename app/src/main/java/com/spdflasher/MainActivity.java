@@ -40,6 +40,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -55,6 +61,7 @@ import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -143,6 +150,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private void startUi() {
         workDir = new File(getFilesDir(), "work");
         prefs = getSharedPreferences("spdflasher", MODE_PRIVATE);
+        // Draw behind the system bars on every Android version (Android 15+ forces it); buildRoot() adds the insets as padding.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         applyPalette();
         rootMode = prefs.getBoolean("root", false);
         backupDir = resolveBackupDir();
@@ -160,6 +169,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         runner = new SpdRunner(this, this);
         runner.setSharedDir(backupDir);
         setContentView(buildRoot());
+        registerBackCallback();
         append("Unisoc Tool by Kryvexx - wraps TomKing's spd_dump (libusb) for Unisoc/Spreadtrum phones.\n"
                 + "Backups: " + backupDir.getAbsolutePath() + "\nLoaders: " + fdlRoot.getAbsolutePath() + "\nInput: " + inputDir.getAbsolutePath() + "\n\n");
         renderAll();
@@ -177,7 +187,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             tv.setTextColor(0xFF000000);
             tv.setBackgroundColor(0xFFFFFFFF);
             tv.setTextSize(12);
-            tv.setPadding(40, 40, 40, 40);
+            tv.setPadding(40, 160, 40, 40);   // top padding clears the status bar (the window is edge-to-edge)
             tv.setTextIsSelectable(true);
             tv.setText("Unisoc Tool failed to start.\n\n" + android.util.Log.getStackTraceString(t)
                     + "\n\nThe same text is saved to crash.txt in the backup folder.");
@@ -397,13 +407,35 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private void applyPalette() {
         boolean dark = (getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        Ui.applyTheme(prefs.getInt("theme", 0), dark);
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.BG);
+        Ui.applyTheme(this, prefs.getInt("theme", 0), dark);
+        // Bars are transparent: the root view's own background shows through. (The colour setters are ignored on
+        // Android 15+, where this is already the behaviour.)
+        getWindow().setStatusBarColor(0);
+        getWindow().setNavigationBarColor(0);
+        if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
+        WindowInsetsControllerCompat wic = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        wic.setAppearanceLightStatusBars(!dark);       // dark icons on the light palette
+        wic.setAppearanceLightNavigationBars(!dark);
     }
 
+    /** Used by Android 12 and older, and by apps below targetSdk 36. */
     @Override
-    public void onBackPressed() {
+    public void onBackPressed() { handleBack(); }
+
+    private android.window.OnBackInvokedCallback backCallback;
+
+    /**
+     * From targetSdk 36 the system no longer calls onBackPressed(), so on Android 13+ the same logic is
+     * registered as a back callback. Without it, back would close the screen even while a session runs.
+     */
+    private void registerBackCallback() {
+        if (Build.VERSION.SDK_INT < 33 || backCallback != null) return;
+        backCallback = this::handleBack;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
+    }
+
+    private void handleBack() {
         if (busy) {
             toast("Session still running - moved to background");
             moveTaskToBack(true);
@@ -414,6 +446,15 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         }
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+            backCallback = null;
+        }
+    }
+
     // ------------------------------------------------------------------ shell: top bar, tabs, bottom nav
 
     private int dp(float v) { return Ui.dp(this, v); }
@@ -421,6 +462,14 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private View buildRoot() {
         LinearLayout root = Ui.vbox(this);
         root.setBackgroundColor(Ui.BG);
+        // System bar insets: the top, sides and cutouts become padding. The bottom stays free for the navigation bar,
+        // which pads itself for the gesture area; when the keyboard is open the content is lifted above it.
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, Math.max(0, ime.bottom - bars.bottom));
+            return insets;
+        });
 
         // top bar: M3 icon buttons around the logo and the title block
         LinearLayout bar = new Ui.CappedRow(this);
@@ -1059,17 +1108,21 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         Arrays.sort(files);
         final List<String> actions = new ArrayList<>();
         StringBuilder sb = new StringBuilder();
-        boolean risky = false;
+        boolean risky = false, touchesNv = false;
+        List<String> targets = new ArrayList<>();
         for (File f : files) {
             String part = partFromName(f.getName());
             if (part == null) { sb.append("skip  ").append(f.getName()).append(" (name is not a partition)\n"); continue; }
+            if (f.length() == 0) { sb.append("skip  ").append(f.getName()).append(" (file is empty)\n"); continue; }
             sb.append(f.getName()).append("  ->  ").append(part).append("  (")
                     .append(sizeText(f.length())).append(")\n");
             actions.add("w"); actions.add(part); actions.add(f.getAbsolutePath());
+            targets.add(part);
             if (RISKY.contains(part.toLowerCase(Locale.US))) risky = true;
+            if (isNvPartition(part)) touchesNv = true;
         }
-        if (actions.isEmpty()) { toast("No file names match partition names (boot.img -> boot)"); return; }
-        String msg = sb + "\nThe old contents of these partitions are overwritten.";
+        if (actions.isEmpty()) { toast("No usable images: names must match partitions (boot.img -> boot) and files must not be empty"); return; }
+        String msg = sb + "\nThe old contents of these partitions are overwritten." + backupWarning(targets, touchesNv);
         final int exit = rebootMode;
         if (risky) {
             confirmTyped("Flash critical partition", msg + "\nAt least one target is critical or holds unique device data. A bad write can brick the phone.",
@@ -1077,6 +1130,35 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         } else {
             confirm("Flash partitions?", msg, "Flash", () -> startSession(actions, exit));
         }
+    }
+
+    /** True for partitions that store the IMEI or other modem calibration/NV data. */
+    private static boolean isNvPartition(String part) {
+        String p = part.toLowerCase(Locale.US);
+        return p.equals("miscdata") || p.contains("nv");
+    }
+
+    /** The names in {@code parts} that have no &lt;name&gt;.bin (or other extension) in Backup Files yet. */
+    private List<String> missingBackups(List<String> parts) {
+        Set<String> have = new HashSet<>();
+        for (File f : listFiles(backupDir)) {
+            String n = f.getName().toLowerCase(Locale.US);
+            int dot = n.lastIndexOf('.');
+            have.add(dot > 0 ? n.substring(0, dot) : n);
+        }
+        List<String> missing = new ArrayList<>();
+        for (String p : parts) if (!have.contains(p.toLowerCase(Locale.US))) missing.add(p);
+        return missing;
+    }
+
+    /** Text added to a write confirmation: which targets have no backup yet, and whether IMEI/NV is backed up. Empty when all is saved. */
+    private String backupWarning(List<String> targets, boolean touchesNv) {
+        StringBuilder sb = new StringBuilder();
+        List<String> miss = missingBackups(targets);
+        if (!miss.isEmpty()) sb.append("\n\nNo backup in Backup Files yet for: ").append(join(miss)).append('.');
+        if (touchesNv && !missingBackups(Arrays.asList(NV_PARTS)).isEmpty())
+            sb.append("\n\nIMEI/NV is not backed up yet. Those partitions hold the phone's IMEI - run Operations > Backup IMEI & NV first.");
+        return sb.toString();
     }
 
     private void opBackup() {
@@ -1350,7 +1432,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                 final String shown = summary.length() > 1800 ? summary.substring(0, 1800) + "..." : summary;
                 confirmTyped("Repartition the phone", shown
                                 + "\nThis rewrites the partition table and ERASES the data on the phone. A table that does not fit "
-                                + "this phone's storage, or an interrupted run, can brick it.",
+                                + "this phone's storage, or an interrupted run, can brick it."
+                                + backupWarning(Arrays.asList("persist"), true),
                         "REPARTITION", () -> startSession(list("repartition", dest.getAbsolutePath()), rebootMode));
             });
         }, "import-xml").start();
@@ -1423,6 +1506,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         sb.append("\nLoaders: your configured pair (").append(chipLabel()).append(" / ").append(brandLabel()).append(')');
         sb.append("\n\nThis flashes a FULL firmware - the phone is wiped and repartitioned data cannot be undone. "
                 + "Never unplug the cable while it runs.");
+        sb.append(backupWarning(Arrays.asList("persist"), true));
         final int exit = rebootMode;
         confirmTyped("Flash firmware from .pac", sb.toString(), "continue", () -> runPacFlash(pac, plan, exit));
     }
@@ -1524,6 +1608,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         sessionDone = null;
         setBusy(true);
         selectTab(TAB_CONSOLE);
+        final int logMark = logBuf.length();   // this session's output starts here (saved to a file when it ends)
         new Thread(() -> {
             int rc = -1;
             try {
@@ -1536,6 +1621,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                 final int result = rc;
                 main.post(() -> {
                     setBusy(false);
+                    saveLog(logBuf.substring(Math.min(logMark, logBuf.length())));
                     renderFiles();
                     if (done != null) done.go(result == 0);
                 });
@@ -2222,7 +2308,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         View copy = Ui.button(this, "Copy", Ui.CHIP_SEL, Ui.TEXT, false, true, v -> copyLog());
         bar.addView(copy, Ui.wrapLp(this, 0, 0, 8, 0));
         View clear = Ui.button(this, "Clear", Ui.CHIP_SEL, Ui.TEXT, false, true, v -> { logBuf.setLength(0); logView.setText(""); });
-        bar.addView(clear);
+        bar.addView(clear, Ui.wrapLp(this, 0, 0, 4, 0));
+        bar.addView(barButton(Icons.SAVE, v -> showLogMenu()));
         box.addView(bar, Ui.fullLp(this, 0, 8));
 
         logScroll = new ScrollView(this);
@@ -2256,6 +2343,50 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         toast("Log copied");
     }
 
+    private void showLogMenu() {
+        Ui.dialog(this).setTitle("Console log")
+                .setItems(new String[]{"Save to a file", "Share as text"}, (d, which) -> {
+                    if (which == 0) {
+                        File f = saveLog(logBuf.toString());
+                        toast(f != null ? "Saved: " + f.getAbsolutePath() : "Could not save the log");
+                    } else {
+                        shareLog();
+                    }
+                }).show();
+    }
+
+    /** Writes text to Backup Files/logs/log-yyyyMMdd-HHmmss.txt and keeps the 20 newest. Returns null when it cannot write. */
+    private File saveLog(String text) {
+        if (text == null || text.trim().isEmpty() || backupDir == null) return null;
+        try {
+            File dir = new File(backupDir, "logs");
+            if (!dir.isDirectory() && !dir.mkdirs()) return null;
+            File f = new File(dir, "log-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".txt");
+            try (FileWriter w = new FileWriter(f)) { w.write(text); }
+            List<File> logs = new ArrayList<>();
+            File[] all = dir.listFiles();
+            if (all != null) for (File x : all) if (x.isFile() && x.getName().startsWith("log-")) logs.add(x);
+            Collections.sort(logs, Comparator.comparing(File::getName));
+            for (int i = 0; i < logs.size() - 20; i++) logs.get(i).delete();
+            return f;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Hands the newest part of the console text to any app that accepts text (the last 100,000 characters). */
+    private void shareLog() {
+        String t = logBuf.toString();
+        if (t.length() > 100_000) t = t.substring(t.length() - 100_000);
+        Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Unisoc Tool log").putExtra(Intent.EXTRA_TEXT, t);
+        try {
+            startActivity(Intent.createChooser(i, "Share log"));
+        } catch (ActivityNotFoundException e) {
+            toast("No app found to share text");
+        }
+    }
+
     // ------------------------------------------------------------------ dialogs
 
     private void showSettings() {
@@ -2268,7 +2399,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         final int[] pick = {prefs.getInt("theme", 0)};
         ChipGroup themes = Ui.chipGroup(this);
         themes.setSelectionRequired(true);
-        for (int i = 0; i < Ui.THEME_NAMES.length; i++) {
+        // "Dynamic" (wallpaper colours) is offered on Android 12+ only
+        int themeCount = Ui.dynamicAvailable() ? Ui.THEME_NAMES.length : Ui.THEME_NAMES.length - 1;
+        if (pick[0] >= themeCount) pick[0] = 0;
+        for (int i = 0; i < themeCount; i++) {
             final int idx = i;
             themes.addView(Ui.chip(this, Ui.THEME_NAMES[i], i == pick[0], v -> pick[0] = idx));
         }

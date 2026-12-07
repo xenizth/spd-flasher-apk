@@ -31,3 +31,7 @@ jobs:
         with:
           name: Unisoc-Tool-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # Runs after the APK is uploaded, so a failing test never stops you from getting the build.
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest

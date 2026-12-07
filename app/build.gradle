@@ -11,8 +11,8 @@ android {
         applicationId 'com.kryvexx.spdtool'
         minSdk 24
         targetSdk 37
-        versionCode 12
-        versionName "2.1"
+        versionCode 13
+        versionName "2.2"
 
         // 32-bit and 64-bit ARM phones (the source repo cares a lot about arm32)
         ndk {
@@ -52,6 +52,15 @@ android {
 
     // Release signing: only active when the CI (or you) provides the keystore through environment variables.
     signingConfigs {
+        // Fixed debug key kept in the repo (app/debug.keystore, the standard Android debug credentials). CI runners
+        // otherwise generate a new random debug key on every run, and Android refuses to install a build over one signed
+        // with a different key. It is a throwaway key: real releases use the release config below.
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
         release {
             if (System.getenv('KEYSTORE_FILE')) {
                 storeFile file(System.getenv('KEYSTORE_FILE'))
@@ -80,4 +89,7 @@ android {
 dependencies {
     // Material 3 Expressive themes and components (light/dark via Theme.Material3Expressive.DayNight)
     implementation 'com.google.android.material:material:1.14.0'
+
+    // Unit tests for the parts without Android dependencies (Pac, Profiles): ./gradlew testDebugUnitTest
+    testImplementation 'junit:junit:4.13.2'
 }

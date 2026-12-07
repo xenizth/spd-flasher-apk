@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -62,7 +63,11 @@ final class Ui {
     static int ACCENT2 = 0xFF9E8CFF, BG_MID = 0xFF0E1920, HERO = 0xFF122733, CHIP_TOP = 0xFF10374B, CHIP_BOT = 0xFF10374B;
     static boolean DARK = true;
 
-    static final String[] THEME_NAMES = {"Neon", "Synthwave", "Toxic", "Inferno", "Frost"};
+    // The last entry ("Dynamic") takes its colours from the wallpaper (Material You); it exists on Android 12+ only.
+    static final String[] THEME_NAMES = {"Neon", "Synthwave", "Toxic", "Inferno", "Frost", "Dynamic"};
+    static final int THEME_DYNAMIC = 5;
+
+    static boolean dynamicAvailable() { return Build.VERSION.SDK_INT >= 31; }
     //                          accent      accent2     bgTop       bgMid       hero        chipTop     chipBot     card        cardDark    onAccent
     private static final int[][] THEMES = {
             {0xFF64D8F0, 0xFF9E8CFF, 0xFF0B141A, 0xFF0E1920, 0xFF122733, 0xFF10374B, 0xFF0D2C3D, 0xFF101E26, 0xFF0C171E, 0xFF00344A},
@@ -93,6 +98,49 @@ final class Ui {
             RED = 0xFFB3263F; RED_BG = 0xFFFCE4E9; AMBER = 0xFF8A5A00; AMBER_BG = 0xFFFFF1D6;
             CHIP_SEL = mix(CHIP_TOP, 0xFF000000, 0.06f);
         }
+        ICON_BG = CHIP_TOP;
+        BLUE_BANNER = mix(BG, HERO, 0.5f);
+    }
+
+    /** Like applyTheme(i, dark), but theme THEME_DYNAMIC reads the wallpaper colours when the phone supports it. */
+    static void applyTheme(Context c, int i, boolean dark) {
+        applyTheme(i, dark);   // also fills the red/green/amber status colours, which Dynamic keeps
+        if (i == THEME_DYNAMIC && dynamicAvailable()) applyDynamic(c, dark);
+    }
+
+    /** Material You palette from the system colour resources (Android 12+). Call only when dynamicAvailable(). */
+    private static void applyDynamic(Context c, boolean dark) {
+        if (Build.VERSION.SDK_INT < 31) return;
+        if (dark) {
+            ACCENT = c.getColor(android.R.color.system_accent1_200);
+            ACCENT2 = c.getColor(android.R.color.system_accent3_200);
+            ON_ACCENT = c.getColor(android.R.color.system_accent1_800);
+            BG = c.getColor(android.R.color.system_neutral1_900);
+            CARD = c.getColor(android.R.color.system_neutral1_800);
+            CARD_DARK = mix(BG, 0xFF000000, 0.25f);
+            BG_MID = mix(BG, CARD, 0.5f);
+            HERO = c.getColor(android.R.color.system_accent1_800);
+            CHIP_TOP = c.getColor(android.R.color.system_accent1_700);
+            TEXT = c.getColor(android.R.color.system_neutral1_100);
+            MUTED = c.getColor(android.R.color.system_neutral2_300);
+            OUTLINE = c.getColor(android.R.color.system_neutral2_500);
+            CHIP_SEL = mix(CHIP_TOP, 0xFFFFFFFF, 0.08f);
+        } else {
+            ACCENT = c.getColor(android.R.color.system_accent1_600);
+            ACCENT2 = c.getColor(android.R.color.system_accent3_600);
+            ON_ACCENT = 0xFFFFFFFF;
+            BG = c.getColor(android.R.color.system_neutral1_10);
+            CARD = 0xFFFFFFFF;
+            CARD_DARK = c.getColor(android.R.color.system_neutral1_100);
+            BG_MID = c.getColor(android.R.color.system_neutral1_50);
+            HERO = c.getColor(android.R.color.system_accent1_100);
+            CHIP_TOP = c.getColor(android.R.color.system_accent1_100);
+            TEXT = c.getColor(android.R.color.system_neutral1_900);
+            MUTED = c.getColor(android.R.color.system_neutral2_700);
+            OUTLINE = c.getColor(android.R.color.system_neutral2_300);
+            CHIP_SEL = mix(CHIP_TOP, 0xFF000000, 0.06f);
+        }
+        CHIP_BOT = CHIP_TOP;
         ICON_BG = CHIP_TOP;
         BLUE_BANNER = mix(BG, HERO, 0.5f);
     }
