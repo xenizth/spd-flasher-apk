@@ -1,4 +1,4 @@
-# SPD Tool — by Xenizth
+# SPD Tool — by Xenizth (MAINTAINED VERSION IS THE MATERIAL3-EXPRESSIVE BRANCH).
 
 Android app around spd_dump for Unisoc / Spreadtrum phones. Works with root (su) or without.
 
