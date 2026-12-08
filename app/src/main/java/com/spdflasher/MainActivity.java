@@ -77,8 +77,8 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
     private static final int TAB_DEVICE = 0, TAB_OPS = 1, TAB_FILES = 2, TAB_CONSOLE = 3;
     private static final int SUB_INPUT = 0, SUB_BACKUP = 1, SUB_FDL = 2;
 
-    private static final Pattern ADDR = Pattern.compile("^(0[xX][0-9a-fA-F]+|[0-9]+)$");
-    private static final Pattern PART = Pattern.compile("^[A-Za-z0-9_\\-]+$");
+    private static final Pattern ADDR = Util.ADDR;
+    private static final Pattern PART = Util.PART;
     /** Partitions that can leave a phone unbootable or hold unique device data. */
     private static final Set<String> RISKY = new HashSet<>(Arrays.asList(
             "persist", "splloader", "uboot", "uboot_a", "uboot_b", "sml", "trustos", "teecfg",
@@ -1346,9 +1346,6 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
 
     // ------------------------------------------------------------------ repartition (XML)
 
-    private static final Pattern XML_PART = Pattern.compile(
-            "^<Partition id=\"([^\"]{1,35})\" size=\"(0[xX][0-9a-fA-F]+|[0-9]+)\"/>$");
-
     private void opRepartition() {
         confirm("Repartition", "Pick the partition-list XML to apply (the same format spd_dump writes to partition.xml: "
                         + "<Partitions> with <Partition id=\"name\" size=\"MB\"/> lines).\n\n"
@@ -1378,40 +1375,12 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             toast("Could not read the XML: " + e.getMessage());
             return null;
         }
-        if (text.indexOf('\0') >= 0) { toast("XML contains a zero byte"); return null; }
-        text = text.replaceAll("(?s)<!--.*?-->", "");
-        int a = text.indexOf("<Partitions>"), b = text.indexOf("</Partitions>");
-        if (a < 0 || b < a || text.indexOf("<Partitions>", a + 1) >= 0) {
-            toast("XML needs exactly one <Partitions> ... </Partitions> block");
+        try {
+            return PartitionXml.summarize(text);
+        } catch (IllegalArgumentException e) {
+            toast(e.getMessage());
             return null;
         }
-        String body = text.substring(a + 12, b);
-        java.util.regex.Matcher tags = Pattern.compile("<[^>]*>").matcher(body);
-        StringBuilder sb = new StringBuilder();
-        int count = 0, last = 0;
-        long totalMb = 0;
-        boolean unlimited = false;
-        while (tags.find()) {
-            if (!body.substring(last, tags.start()).trim().isEmpty()) { toast("XML has stray text between partitions"); return null; }
-            last = tags.end();
-            java.util.regex.Matcher m = XML_PART.matcher(tags.group());
-            if (!m.matches()) {
-                toast("Line not accepted by spd_dump (use exactly <Partition id=\"x\" size=\"N\"/>): " + tags.group());
-                return null;
-            }
-            long size;
-            try {
-                String sz = m.group(2);
-                size = sz.toLowerCase(Locale.US).startsWith("0x") ? Long.parseLong(sz.substring(2), 16) : Long.parseLong(sz);
-            } catch (NumberFormatException e) { toast("Bad size in " + tags.group()); return null; }
-            count++;
-            if (count > 128) { toast("More than 128 partitions"); return null; }
-            if (size == 0xffffffffL) { unlimited = true; sb.append(m.group(1)).append("  (rest of storage)\n"); }
-            else { totalMb += size; sb.append(m.group(1)).append("  ").append(size).append(" MB\n"); }
-        }
-        if (!body.substring(last).trim().isEmpty()) { toast("XML has stray text after the last partition"); return null; }
-        if (count == 0) { toast("No <Partition> entries found"); return null; }
-        return count + " partitions, " + totalMb + " MB" + (unlimited ? " + remainder" : "") + "\n\n" + sb;
     }
 
     private void importPartitionXml(final Uri uri) {
@@ -2278,7 +2247,10 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
             int n = 0;
             try {
                 Uri docUri = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-                for (File f : listFiles(backupDir)) {
+                // backups, then the saved console logs (logs/log-*.txt); the names do not clash
+                List<File> all = new ArrayList<>(Arrays.asList(listFiles(backupDir)));
+                all.addAll(Arrays.asList(listFiles(new File(backupDir, "logs"))));
+                for (File f : all) {
                     Uri out = DocumentsContract.createDocument(getContentResolver(), docUri, "application/octet-stream", f.getName());
                     if (out == null) continue;
                     try (InputStream in = new FileInputStream(f); OutputStream os = getContentResolver().openOutputStream(out)) {
@@ -2288,7 +2260,7 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
                     }
                     n++;
                 }
-                log("Exported " + n + " backup file(s).\n");
+                log("Exported " + n + " file(s) (backups and logs).\n");
             } catch (Exception e) {
                 final String m = "Export failed: " + e.getMessage();
                 main.post(() -> toast(m));
@@ -2606,47 +2578,15 @@ public class MainActivity extends Activity implements SpdRunner.Listener {
         return new ArrayList<>(Arrays.asList(a));
     }
 
-    private static String join(List<String> l) {
-        StringBuilder sb = new StringBuilder();
-        for (String s : l) { if (sb.length() > 0) sb.append(", "); sb.append(s); }
-        return sb.toString();
-    }
+    private static String join(List<String> l) { return Util.join(l); }
 
     /** "boot.img" -> "boot"; null if the result is not a valid partition name. */
-    private static String partFromName(String file) {
-        int dot = file.lastIndexOf('.');
-        String base = dot > 0 ? file.substring(0, dot) : file;
-        return PART.matcher(base).matches() ? base : null;
-    }
+    private static String partFromName(String file) { return Util.partFromName(file); }
 
-    static String sizeText(long b) {
-        if (b >= 1L << 30) return String.format(Locale.US, "%.2f GB", b / (double) (1L << 30));
-        if (b >= 1L << 20) return String.format(Locale.US, "%.1f MB", b / (double) (1L << 20));
-        if (b >= 1L << 10) return String.format(Locale.US, "%.0f KB", b / (double) (1L << 10));
-        return b + " B";
-    }
+    static String sizeText(long b) { return Util.sizeText(b); }
 
     /** Splits on spaces, keeping "double quoted" or 'single quoted' parts together. */
-    private static List<String> tokenize(String s) {
-        List<String> out = new ArrayList<>();
-        StringBuilder cur = new StringBuilder();
-        char quote = 0;
-        boolean has = false;
-        for (int i = 0; i < s.length(); i++) {
-            char ch = s.charAt(i);
-            if (quote != 0) {
-                if (ch == quote) quote = 0; else cur.append(ch);
-            } else if (ch == '"' || ch == '\'') {
-                quote = ch; has = true;
-            } else if (Character.isWhitespace(ch)) {
-                if (cur.length() > 0 || has) { out.add(cur.toString()); cur.setLength(0); has = false; }
-            } else {
-                cur.append(ch);
-            }
-        }
-        if (cur.length() > 0 || has) out.add(cur.toString());
-        return out;
-    }
+    private static List<String> tokenize(String s) { return Util.tokenize(s); }
 
     private static void deleteRecursive(File f) {
         File[] kids = f.listFiles();

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App theme: Material 3 Expressive, follows the system light/dark setting. -->
+    <style name="Theme.SpdTool" parent="Theme.Material3Expressive.DayNight.NoActionBar"/>
+
+    <!-- Dialogs: framework alert theme (the Material 3 overlay crashed the framework AlertDialog).
+         values-night/ holds the dark variant. -->
+    <style name="SpdDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowMinWidthMajor">80%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+    </style>
+</resources>
