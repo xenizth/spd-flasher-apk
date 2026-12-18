@@ -370,11 +370,48 @@ final class Ui {
         b.setCornerRadius(dp(c, 20));
         b.setInsetTop(0);
         b.setInsetBottom(0);
-        b.setMinHeight(dp(c, 40));
-        b.setMinimumWidth(dp(c, 40));
+        b.setMinHeight(dp(c, 48));      // 48 dp: the usual minimum touch target
+        b.setMinimumWidth(dp(c, 48));
         b.setPadding(0, 0, 0, 0);
+        b.setContentDescription(iconLabel(kind));   // read aloud by screen readers
         b.setOnClickListener(l);
         return b;
+    }
+
+    /** Screen-reader name for an icon-only button. */
+    static String iconLabel(int kind) {
+        switch (kind) {
+            case Icons.INFO: return "About";
+            case Icons.REFRESH: return "Refresh";
+            case Icons.SETTINGS: return "Settings";
+            case Icons.PHONE: return "Device";
+            case Icons.CHIP: return "Chip";
+            case Icons.FOLDER: return "Folder";
+            case Icons.TERMINAL: return "Console";
+            case Icons.PLUG: return "USB";
+            case Icons.WARNING: return "Warning";
+            case Icons.KEY: return "Key";
+            case Icons.SAVE: return "Save";
+            case Icons.CHECK: return "Check";
+            case Icons.BOLT: return "Flash";
+            case Icons.CLIPBOARD: return "Partition table";
+            case Icons.BOX: return "Backup";
+            case Icons.SIGNAL: return "IMEI and NV";
+            case Icons.TRASH: return "Delete";
+            case Icons.LOCK: return "Lock";
+            case Icons.UNLOCK: return "Unlock";
+            case Icons.SHIELD: return "Shield";
+            case Icons.ERASER: return "Erase";
+            case Icons.GRID: return "Grid";
+            case Icons.WRENCH: return "Tools";
+            case Icons.POWER: return "Power";
+            case Icons.DOWNLOAD: return "Download";
+            case Icons.DOC: return "Document";
+            case Icons.A: return "Slot A";
+            case Icons.B: return "Slot B";
+            case Icons.CLOSE: return "Close";
+            default: return "Button";
+        }
     }
 
     /** One segment of a MaterialButtonToggleGroup (connection mode). */

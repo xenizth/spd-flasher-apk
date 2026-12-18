@@ -11,8 +11,8 @@ android {
         applicationId 'com.kryvexx.spdtool'
         minSdk 24
         targetSdk 37
-        versionCode 13
-        versionName "2.2"
+        versionCode 15
+        versionName "2.4"
 
         // 32-bit and 64-bit ARM phones (the source repo cares a lot about arm32)
         ndk {

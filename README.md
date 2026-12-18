@@ -82,6 +82,18 @@ Spd_dump_termux repo.
 
 
 ## New in this version
+- **2.4, console search:** the Console has a search box with a match count, Prev and Next buttons, and an *Errors* button that jumps from one error line to the next. Matches are highlighted, and the console stops auto-scrolling while you are looking at a match.
+- **2.4, operation history:** every finished session (backup, flash, restore, erase, reboot) is recorded with its time, result, duration and commands. Open it from the Console's save menu; you can share it or save it as a file.
+- **2.4, partition browser:** a new Operations tile lists the partitions from the saved table. Tap one to back it up, or flash its image from Input Files.
+- **2.4, critical backup:** "Back up IMEI, NV & persist" now includes persist, and checks every file against its checksum when the backup finishes.
+- **2.4, device profiles:** partition sizes are saved per device profile. The Device tab shows when they were saved. Plugging in a phone selects the only saved profile automatically. The phone's model cannot be read over USB, so the app cannot tell which profile a phone really is.
+- **2.4, flashing:** the confirmation shows the SHA-256 of every image, so you can compare it with the download page before anything is written.
+- **2.4, settings:** the Settings dialog sets how many console logs to keep (5 to 200) and the reboot mode after an operation.
+- **2.3, backup checksums:** each backup file gets a `<name>.bin.sha256` file when its session succeeds. *Restore* checks the chosen files first: files that no longer match are skipped, and files without a checksum (older backups) are restored only after a warning. Checksum files are hidden from the Files list, included in *Export backups*, and removed when their backup is deleted.
+- **2.3, partition size check:** *Partition Table* saves the sizes it reads. *Flash Partitions* and *Flash firmware from .pac* refuse an image that does not fit its partition (spd_dump prints whole MiB, so one extra MiB is allowed). Without a saved table the check is skipped, and the confirmation says so.
+- **2.3, first run and storage:** a one-time risk notice at the first start. The all-files prompt no longer appears at startup; use *Files > Allow access to SPD-FLASHER folder* to get shared backups.
+- **2.3, crash log:** the About dialog has a *Crash log* button that shows the newest crash entries, with Share and Clear.
+- **2.3, accessibility:** icon-only buttons have screen-reader labels and 48 dp touch targets.
 - **FRP remove (new):** *Danger zone -> FRP* tile, types `e frp` after a typed-FRP confirmation to erase the Factory Reset Protection partition. If the device uses a different partition name, check *Partition Table* first.
 - **Connection Mode** (Device tab): *No Root* (Android USB permission) or *Root* (su opens the USB node itself; experimental, untested).
 - **Repartition** tile: pick a partition-list XML (`<Partition id="name" size="MB"/>`), it is validated like spd_dump does, then applied after a typed confirmation. Erases data.
